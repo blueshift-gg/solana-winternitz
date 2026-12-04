@@ -574,22 +574,24 @@ fn regenerate_verify_vectors() {
     let sig = sign(&once, 0, &m).0;
     let mut other = m;
     other[31] ^= 1;
-    let mut bad_sum = sig;
-    bad_sum[..SALT_LEN].copy_from_slice(&bad_salt(once_pk.parameter(), &m, false));
-    // Signed for the over-target codeword from the secret chain starts, so that only the
-    // target-sum check refuses it.
-    let mut over_sum = sig;
-    let over_salt = bad_salt(once_pk.parameter(), &m, true);
-    over_sum[..SALT_LEN].copy_from_slice(&over_salt);
-    let digest = crate::hash::hashv(&[&over_salt, once_pk.parameter(), &[2, 0, 0, 0, 0], &m]);
-    let mut chain = primitives::Chain::new(once_pk.parameter(), 0);
-    for i in 0..primitives::CHAINS {
-        let start: [u8; ELEMENT_LEN] =
-            core::array::from_fn(|j| ((i * ELEMENT_LEN + j) % 251) as u8 ^ 7);
-        let digit = digest[i / 2] >> (4 * (i % 2)) & 0x0f;
-        over_sum[SALT_LEN + i * ELEMENT_LEN..][..ELEMENT_LEN]
-            .copy_from_slice(&chain.walk(i as u8, 0, digit, &start));
-    }
+    // Each refused salt is signed for its own codeword from the secret chain starts, so
+    // that only the target-sum check refuses it.
+    let off_target = |above: bool| {
+        let salt = bad_salt(once_pk.parameter(), &m, above);
+        let digest = crate::hash::hashv(&[&salt, once_pk.parameter(), &[2, 0, 0, 0, 0], &m]);
+        let mut chain = primitives::Chain::new(once_pk.parameter(), 0);
+        let mut forged = sig;
+        forged[..SALT_LEN].copy_from_slice(&salt);
+        for i in 0..primitives::CHAINS {
+            let start: [u8; ELEMENT_LEN] =
+                core::array::from_fn(|j| ((i * ELEMENT_LEN + j) % 251) as u8 ^ 7);
+            let digit = digest[i / 2] >> (4 * (i % 2)) & 0x0f;
+            forged[SALT_LEN + i * ELEMENT_LEN..][..ELEMENT_LEN]
+                .copy_from_slice(&chain.walk(i as u8, 0, digit, &start));
+        }
+        forged
+    };
+    let (bad_sum, over_sum) = (off_target(false), off_target(true));
     let mut element = sig;
     element[SALT_LEN + 5 * ELEMENT_LEN] ^= 0x80;
     let cases = std::vec![
@@ -603,7 +605,7 @@ fn regenerate_verify_vectors() {
     std::fs::write(
         "tests/vectors.json",
         serde_json::to_string_pretty(&serde_json::json!({
-            "test_inputs": "Public test data only: chain-start byte i = (i mod 251) xor 7; P = 18 bytes of 0x57; salt = first accepted counter LE32 padded to 25 bytes. Every invalid case must fail verification.",
+            "test_inputs": "Public test data only: chain-start byte i = (i mod 251) xor 7; P = 18 bytes of 0x57; salt = first accepted counter LE32 padded to 25 bytes. The two target-sum cases are signed for their own codewords, so only the sum check refuses them. Every invalid case must fail verification.",
             "public_key": to_hex(&once_pk.0),
             "cases": cases,
         }))
