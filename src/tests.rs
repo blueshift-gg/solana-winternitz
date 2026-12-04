@@ -166,7 +166,7 @@ fn layer_size(v: usize, w: usize, d: usize) -> BigUint {
     plus - minus
 }
 
-/// Parameter Requirements 2 and 3, eqs. (13)–(16), with L = 256 and K = 4096.
+/// Parameter Requirements 2 and 3, eqs. (13)–(16), with L = 256 and K = 2^25.
 /// The parameters are sized for `solana-xmss`'s 256 leaves; one leaf needs less.
 #[test]
 fn parameters_satisfy_dkkw25_requirements() {
@@ -192,22 +192,22 @@ fn parameters_satisfy_dkkw25_requirements() {
     assert!((8 * PARAMETER_LEN) as f64 >= (kc + log5 + 3.0).max(2.0 * (kq + log5 + 2.0) + 5.0));
     // b-wagn/hashsig-parameters@95a80bc lower_bounds.py, same inputs, rounded
     // up to bytes as hash-sig's instantiations do.
-    const { assert!(8 * ELEMENT_LEN >= 183 && 8 * PARAMETER_LEN >= 142 && 8 * SALT_LEN >= 168) };
-    const { assert!(ELEMENT_LEN == 23 && PARAMETER_LEN == 18 && SALT_LEN == 21) };
+    const { assert!(8 * ELEMENT_LEN >= 183 && 8 * PARAMETER_LEN >= 142 && 8 * SALT_LEN >= 194) };
+    const { assert!(ELEMENT_LEN == 23 && PARAMETER_LEN == 18 && SALT_LEN == 25) };
     assert!(CHAINS * usize::from(w as u8) >= 138);
 
-    // §8 target and Lemma 7's coefficient give verifier work and acceptance rate.
-    assert_eq!(
-        usize::from(TARGET_SUM),
-        (1.1f64 * 36.0 * 15.0 / 2.0).ceil() as usize
-    );
+    // The target is the largest sum whose expected salt count (Lemma 7's
+    // coefficient) stays within 2^20, and K leaves 32 times that many tries.
     let steps = CHAINS * usize::from(POSITIONS - 1) - usize::from(TARGET_SUM);
-    assert_eq!(steps, 243);
-    let size = layer_size(CHAINS, POSITIONS.into(), steps);
-    let trials = BigUint::from(POSITIONS).pow(CHAINS as u32) / size;
-    assert!(trials >= BigUint::from(96u32) && trials <= BigUint::from(128u32));
+    assert_eq!(steps, 152);
+    let trials = |steps| {
+        BigUint::from(POSITIONS).pow(CHAINS as u32) / layer_size(CHAINS, POSITIONS.into(), steps)
+    };
+    assert!(trials(steps) <= BigUint::from(1u32 << 20));
+    assert!(trials(steps - 1) > BigUint::from(1u32 << 20));
+    assert!(trials(steps) * 32u32 <= BigUint::from(hazmat::MAX_TRIALS));
     assert_eq!(PUBLIC_KEY_LEN, 41);
-    assert_eq!(SIGNATURE_LEN, 849);
+    assert_eq!(SIGNATURE_LEN, 853);
 }
 
 /// Keccak known answers also check concatenation of hash-input slices.
@@ -380,7 +380,7 @@ fn signer_owns_leaf_allocation() {
     let mut last = record.clone();
     last[NEXT_LEAF..NEXT_LEAF + 4].copy_from_slice(&(LEAVES - 1).to_be_bytes());
     let accepted = salt(&last[2..20], LEAVES - 2, &last[25..57].try_into().unwrap());
-    last[57..78].copy_from_slice(&accepted);
+    last[57..82].copy_from_slice(&accepted);
     std::fs::write(&path, &last).unwrap();
     let mut signer = Tree::open(&path).unwrap();
     assert_eq!(signer.remaining(), 1);
@@ -516,7 +516,7 @@ fn sdk_encoding_contract() {
         key.verify(&[0; MESSAGE_LEN], &signature),
         Err(Error::InvalidSignature)
     );
-    assert_eq!(Signature::from_slice(&[0; 848]), Err(Error::InvalidLength));
+    assert_eq!(Signature::from_slice(&[0; 852]), Err(Error::InvalidLength));
 }
 
 /// Verify-only known answers, checked byte for byte by the Rust and
@@ -580,7 +580,7 @@ fn regenerate_verify_vectors() {
     std::fs::write(
         "tests/vectors.json",
         serde_json::to_string_pretty(&serde_json::json!({
-            "test_inputs": "Public test data only: chain-start byte i = (i mod 251) xor 7; P = 18 bytes of 0x57; salt = first accepted counter LE32 padded to 21 bytes. Every invalid case must fail verification.",
+            "test_inputs": "Public test data only: chain-start byte i = (i mod 251) xor 7; P = 18 bytes of 0x57; salt = first accepted counter LE32 padded to 25 bytes. Every invalid case must fail verification.",
             "public_key": to_hex(&once_pk.0),
             "cases": cases,
         }))

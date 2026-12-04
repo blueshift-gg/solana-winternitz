@@ -11,8 +11,8 @@ Winternitz over Keccak-256. Verification is `no_std` and uses Solana's
 
 | Crate | Max. signatures per key | Signature | Public key | Verify CU |
 |---|---:|---:|---:|---:|
-| `solana-winternitz` | 1 | 849 bytes | 41 bytes | ~34,800 |
-| [`solana-xmss`](https://github.com/blueshift-gg/solana-xmss) | 256 | 1,037 bytes | 41 bytes | ~36,500 |
+| `solana-winternitz` | 1 | 853 bytes | 41 bytes | ~22,900 |
+| [`solana-xmss`](https://github.com/blueshift-gg/solana-xmss) | 256 | 1,041 bytes | 41 bytes | ~24,500 |
 
 A one-time key must sign exactly one message: two signatures from the same
 key let anyone forge. If a signed message can fail and need signing again,
@@ -23,7 +23,7 @@ public key.
 
 ```toml
 [dependencies]
-solana-winternitz = "0.3.0"
+solana-winternitz = "0.4.0"
 ```
 
 ```rust
@@ -63,6 +63,9 @@ replace its `.lock` file. A signing attempt spends the key even on failure;
 a failed transaction does not restore it. Exact retries return the saved
 signature; any other message is refused.
 
+Signing tries about 2^20 salts so that the verifier walks only 152 chain
+steps: roughly 0.2 s natively and 2 s in TypeScript.
+
 `hazmat` has raw keys with caller-managed usage, and the generic key file
 `solana-xmss` signs through. `primitives` has the hash building blocks
 `solana-xmss` builds its tree from; every tweak is defined there, so leaf,
@@ -78,7 +81,7 @@ creates the account with the System Program and submits the signature.
 | Tag | Instruction data after tag | Operation |
 |---|---|---|
 | `0` | Public key, 41 bytes | Register the key |
-| `1` | Digest, 32 bytes, then signature, 849 bytes | Verify and spend the key |
+| `1` | Digest, 32 bytes, then signature, 853 bytes | Verify and spend the key |
 
 The key account signs registration and is writable for both operations. It
 holds a state byte and the public key (42 bytes). A spent key refuses every

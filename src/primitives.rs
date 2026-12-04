@@ -12,11 +12,13 @@ use crate::{MESSAGE_LEN, PARAMETER_LEN, hash};
 pub(crate) const CHAINS: usize = 36;
 /// `2^w`, w = 4.
 pub(crate) const POSITIONS: u8 = 16;
-/// `T = ⌈1.1·v(2^w − 1)/2⌉` (§8): 243 verifier chain steps.
+/// `T`: the largest sum a signer reaches in 2^20 expected salts, well above
+/// §8's `⌈1.1·v(2^w − 1)/2⌉`. It leaves the verifier 152 chain steps: §8
+/// trades signing time for verifier hashing, and salts are cheap to try.
 /// Equal-sum vectors are incomparable (Lemma 7), replacing the checksum.
-pub(crate) const TARGET_SUM: u16 = 297;
-/// `ρ`: eq. (14) at L = 2^8, K = 2^12 needs ≥ 168 bits.
-pub const SALT_LEN: usize = 21;
+pub(crate) const TARGET_SUM: u16 = 388;
+/// `ρ`: eq. (14) at L = 2^8, K = 2^25 needs ≥ 194 bits.
+pub const SALT_LEN: usize = 25;
 /// Chain elements, leaves and nodes: eq. (15) at L = 2^8 needs ≥ 183 bits.
 pub const ELEMENT_LEN: usize = 23;
 /// The 36 chain elements of a one-time signature.

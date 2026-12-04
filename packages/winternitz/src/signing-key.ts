@@ -33,8 +33,8 @@ function checkKeyType(type: KeyType<unknown, unknown>): void {
   if (!(type.HEIGHT === 0 || type.HEIGHT === 8) || type.LEAVES !== 2 ** type.HEIGHT) throw new SigningError('Corrupt', 'unsupported signing instance');
 }
 
-// v2: version || height || P || next leaf BE || message flag || message || accepted salt || chain starts.
-const VERSION = 2;
+// v3: version || height || P || next leaf BE || message flag || message || accepted salt || chain starts.
+const VERSION = 3;
 const PARAMETER = 2;
 const NEXT_LEAF = PARAMETER + PARAMETER_LEN;
 const HAS_MESSAGE = NEXT_LEAF + 4;
@@ -88,7 +88,7 @@ export class KeyFile<S, V> {
     } catch (error) { release(lock); throw signingError(error); }
   }
 
-  /** Open a v2 key file and hold its permanent sidecar lock. */
+  /** Open a v3 key file and hold its permanent sidecar lock. */
   static open<S, V>(type: KeyType<S, V>, path: string): KeyFile<S, V> {
     checkKeyType(type);
     const lock = acquire(path);
