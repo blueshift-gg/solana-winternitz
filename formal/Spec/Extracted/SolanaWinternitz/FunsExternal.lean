@@ -1,5 +1,5 @@
 -- Hand-written models of the external functions Aeneas left as axioms
--- (FunsExternal_Template.lean). Trusted: see formal/CLAIM.md, trusted base.
+-- (FunsExternal_Template.lean). Trusted: see formal/README.md, Trusted.
 -- Signatures and `rust_fun` names are copied from the template unchanged.
 import Aeneas
 import Spec.Extracted.SolanaWinternitz.Types

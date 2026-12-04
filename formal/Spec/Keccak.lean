@@ -10,7 +10,7 @@ Keccak-256 differs from SHA3-256 only in the padding byte: `0x01` here (the `pad
 rule of §5.1 on the message itself), `0x06` there (the same rule after the `01` suffix of
 §6.1). On chain, `solana_winternitz::hash::hashv` calls the `sol_keccak256` syscall, and
 the extracted Rust models `hashv` as this function: that equality is trusted
-(`formal/CLAIM.md`, trusted base).
+(`formal/README.md`, Trusted).
 -/
 
 namespace Spec.Keccak

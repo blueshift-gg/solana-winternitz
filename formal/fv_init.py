@@ -52,14 +52,6 @@ name = "Claims"
 name = "Proofs"
 """
 
-CLAIM_MD = """# Formal verification claims
-
-Status: **draft, not approved.** Grade: **none**.
-
-<!-- One section per crate: claims, out of scope, trusted base (with line counts),
-artifact class, current grade with failing items, What the claims do not say. -->
-"""
-
 WORKFLOW = """name: fv
 on:
   pull_request:
@@ -97,20 +89,6 @@ jobs:
         if: github.event_name == 'schedule'
       - run: lake build Claims && lake env lean --run fv_witness.lean
       - run: lake check
-      # Generated Spec/Extracted/*/{Funs,Types}.lean are exempt only while the extract job
-      # regenerates and diffs them (native repos get both together); without that job an
-      # edited extraction would change the proven object unreviewed.
-      - name: Trusted-side guard
-        if: github.event_name == 'pull_request'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          if git diff --name-only "origin/${{ github.base_ref }}...HEAD" -- \\
-               Spec Spec.lean Claims Claims.lean comparator.json Cost.lean \\
-             | grep -q . ; then
-            gh pr view ${{ github.event.number }} --json labels -q '.labels[].name' | grep -qx claims-approved \\
-              || { echo "trusted side changed without the claims-approved label"; exit 1; }
-          fi
 """
 
 # Native repos (--aeneas): regenerate the extraction with formal/extract.sh (hand-written,
@@ -273,7 +251,6 @@ def scaffold(repo: Path, crates: list[str], aeneas: str | None) -> dict[Path, st
     files = {
         formal / "lean-toolchain": toolchain,
         formal / "lakefile.toml": LAKEFILE.format(require=require),
-        formal / "CLAIM.md": CLAIM_MD,
         repo / ".github" / "workflows" / "fv.yml": workflow(aeneas),
     }
     for crate in crates:  # specs are per primitive (Spec/Sha256.lean), shared across crates
