@@ -11,7 +11,7 @@ Winternitz over Keccak-256. Verification is `no_std` and uses Solana's
 
 | Crate | Max. signatures per key | Signature | Public key | Verify CU |
 |---|---:|---:|---:|---:|
-| `solana-winternitz` | 1 | 853 bytes | 41 bytes | ~22,900 |
+| `solana-winternitz` | 1 | 853 bytes | 41 bytes | ~22,600 |
 | [`solana-xmss`](https://github.com/blueshift-gg/solana-xmss) | 256 | 1,041 bytes | 41 bytes | ~24,500 |
 
 A one-time key must sign exactly one message: two signatures from the same

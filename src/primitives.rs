@@ -84,10 +84,12 @@ pub(crate) fn encode(
     tweak[1..].copy_from_slice(&leaf.to_le_bytes());
     let digest = hash::hashv(&[salt, parameter, &tweak, message]);
     let mut x = [0u8; CHAINS];
-    for (i, xi) in x.iter_mut().enumerate() {
-        *xi = digest[i / 2] >> (4 * (i % 2)) & 0x0f;
+    let mut sum = 0u16;
+    for i in 0..CHAINS {
+        x[i] = digest[i / 2] >> (4 * (i % 2)) & 0x0f;
+        sum += u16::from(x[i]);
     }
-    (x.iter().map(|&v| u16::from(v)).sum::<u16>() == TARGET_SUM).then_some(x)
+    (sum == TARGET_SUM).then_some(x)
 }
 
 /// Construction 2 over `Trunc_n(H(P ‖ t ‖ x))` (§7.2.2).
@@ -122,14 +124,13 @@ impl Chain {
     }
 
     /// Construction 3 Ver step 6: each `σ_i` walked from `x_i` to `2^w − 1`.
-    fn ends(&mut self, x: &[u8; CHAINS], elements: &[u8]) -> [Node; CHAINS] {
+    fn ends(&mut self, x: &[u8; CHAINS], elements: &[u8; ELEMENTS_LEN]) -> [Node; CHAINS] {
         let mut ends = [[0u8; ELEMENT_LEN]; CHAINS];
-        for (i, (end, element)) in ends
-            .iter_mut()
-            .zip(elements.as_chunks::<ELEMENT_LEN>().0)
-            .enumerate()
-        {
-            *end = self.walk(i as u8, x[i], POSITIONS - 1, element);
+        for i in 0..CHAINS {
+            let element = elements[i * ELEMENT_LEN..][..ELEMENT_LEN]
+                .try_into()
+                .unwrap();
+            ends[i] = self.walk(i as u8, x[i], POSITIONS - 1, element);
         }
         ends
     }
