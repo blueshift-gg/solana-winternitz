@@ -71,4 +71,16 @@ def chainStarts : List (List UInt8) :=
 #guard !verify publicKey overshotMessage overshotSignature
 #guard !verify publicKey flippedMessage flippedSignature
 
+/-- The digit sum of a signature's salt, and whether its elements are `chainStarts` walked to
+that salt's own digits: then only the target-sum check stands between it and acceptance. -/
+def ownCodeword (sig m : List UInt8) : Nat × Bool :=
+  let x := digits (Spec.Keccak.keccak256 (messageInput (sig.take saltLen) p 0 m))
+  (x.sum, sig.drop saltLen ==
+    (List.range chains).flatMap fun i => walk p 0 i 0 (x.getD i 0) (chainStarts.getD i []))
+
+-- The two off-target vectors are signed for their own codewords, one below the target and
+-- one above, so a verifier that accepts either side of 388 accepts one of them.
+#guard ownCodeword missedSumSignature missedSumMessage == (311, true)
+#guard ownCodeword overshotSignature overshotMessage == (397, true)
+
 end Spec.Vectors.Winternitz

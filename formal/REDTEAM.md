@@ -881,3 +881,176 @@ R3-1 needs nothing more. R4-1 and R4-2 are cheap (one more loop in the generator
 `#guard`s) and block no claim; if they are left, add a line for each under "What the
 claims do not say". Take the comparator verdict from CI. Because this round has confirmed
 findings, it does not count toward Gold's two clean rounds.
+
+## Round 5: both off-target vectors signed, the Lean data generated
+
+- Date: 2026-12-04
+- Target: `12e6f3c`, clean tree. Scope is the delta since round 4's `c0f20cf`: `693e15f`
+  (`tests/vectors.json`, the generator in `src/tests.rs`) and `12e6f3c`
+  (`formal/vectors.py`, `formal/extract.sh`, the generated `Spec/Vectors.lean`, the extract
+  job's diff widened to `formal/Spec`, notes in `CLAIM.md` and `formal/README.md`), then a
+  short fresh pass.
+- Non-test source is still `d79fd1b`: `git diff --stat d79fd1b HEAD -- src ':!src/tests.rs'
+  program Cargo.toml Cargo.lock` is empty; under `packages/` only the test's case count
+  (4 to 5) differs. Since `c0f20cf` nothing changed under `Spec/` except `Vectors.lean`,
+  nor under `Proofs/`, `Claims/`, `comparator.json`, `packages/` or `program/`. Rounds 1
+  to 4 of this file are untouched by the commits (`git diff c0f20cf HEAD --
+  formal/REDTEAM.md` removes no line).
+- Nothing in the repo was edited except this file. Builds, mutants and probes ran in a
+  copy-on-write clone under the session scratch directory (`rt5/`); no `lake build` ran in
+  the repo; no process was stopped.
+
+**Plainly: R4-1 is closed and the first half of R4-2 is closed. Both sum mutants, `>=` and
+`<=`, now fail the crate's own vector test in Rust, the TypeScript vector test and the
+extracted-code vectors, each on the vector named for it. `Spec/Vectors.lean` is reproduced
+from `tests/vectors.json` byte for byte by `vectors.py` and by the whole `extract.sh`. No
+claim is affected and no regression was found. This round has no new confirmed finding and
+no new kind of survivor.** One item from round 4 is still open and still not in `CLAIM.md`:
+the second half of R4-2 with R4-3's first note (nothing checks that the off-target vectors
+are signed for their own codewords, so a stale `tests/vectors.json` passes every gate; V3
+below shows it). `CLAIM.md`'s Approval paragraph calls R4-2 fixed; that is true of its
+title and not of this remainder.
+
+### Verdict per claim
+
+| # | Claim | Verdict |
+|---|---|---|
+| 1–8 | as in round 4 | **Approve**, unchanged. `Claims/` is byte-identical to `c0f20cf`; the comparator stand-in reports the same statement on both sides for all 14 names. |
+
+### Lane 1: gates
+
+| Gate | Outcome |
+|---|---|
+| Build freshness | `lake build Spec Proofs Claims` in the clone: "Build completed successfully (3643 jobs)". |
+| `lake comparator`, `--paranoid`, `lake check` | Not run by me (no `bwrap` here; run separately in the Linux sandbox). No verdict recorded from this round. |
+| Comparator stand-in (round 2's `cmp.lean`) | Green, 14 of 14, `bad=0`. |
+| `fv_witness` | Green. |
+| `fv_axioms` | Green: "807 declarations under [Spec, Proofs] use only [propext, Quot.sound, Classical.choice]". |
+| `fv_init.py .. --check` | "in sync". |
+| `extract.sh` regeneration and diff | Green: with Aeneas `d86aa34c`, Charon `9e193f03` in the clone, `diff -r formal/Spec` against the repo is empty (the extraction and `Vectors.lean`). |
+| Escape hatches | None under hand-written `Spec/` or `Proofs/`. |
+| Trusted-side guard | Workflow guard step unchanged; not exercised again. `Spec/Vectors.lean` is under `Spec` and not exempted, so this delta needs the label. |
+| `cargo test --lib --features sign --locked` | Green: 14 passed, 2 ignored (7.9 s). |
+| `bun run test` | Green: 16 pass. |
+| sBPF / `.so` | Not rerun: no non-test source change since round 2. |
+
+### Lane 2: claims
+
+No statement changed. Nothing to re-judge; round 4's verdicts stand.
+
+### Lane 3: link and coverage (the vectors)
+
+- **The generator reproduces the JSON.** `regenerate_verify_vectors` run in the clone
+  writes a `tests/vectors.json` byte-identical to the committed one.
+- **The Lean data is the JSON, byte for byte.** `python3 formal/vectors.py
+  tests/vectors.json <scratch>` gives a file identical (`cmp`) to the committed
+  `Spec/Vectors.lean`. Independently of `vectors.py` (a separate parse of the Lean
+  literals): the key (41 bytes) and all five messages (32) and signatures (853) equal the
+  JSON's, in its order, under the names `valid`, `other`, `missedSum`, `overshot`,
+  `flipped`.
+- **Both off-target vectors are what their names say.** Round 2's independent Python
+  oracle on the committed JSON:
+
+  | Case | digit sum | elements = chain starts walked to its own digits | real | `>=` | `<=` | no sum check |
+  |---|---|---|---|---|---|---|
+  | salt misses the target sum | 311 | yes | refuse | refuse | **accept** | accept |
+  | salt overshoots the target sum | 397 | yes | refuse | **accept** | refuse | accept |
+
+  On the spec (probe `rt5/probe.lean`, `lake env lean`): for both, the elements equal
+  `chainStarts` walked to the salt's digits, and the chains walked on to the top hash to
+  `publicKey.take 23`. So for each the sum check is the only thing that refuses it.
+- **CI.** The extract job now runs `vectors.py` through `extract.sh` and diffs all of
+  `formal/Spec`; a stale or edited `Vectors.lean` is red there (V1, V2 below).
+- `CLAIM.md`: line counts still match `wc -l` (114, 110, 36, 112, 78, 33, 67). The
+  guard bullet now names `vectors.py`; accurate. `formal/README.md`'s new sentence is
+  accurate.
+
+### Lane 4: bug-class walk
+
+Rows 1–5, 10, 11: not applicable, as before. Rows 6–9, 12–14, 16–20: unchanged from round
+4 (no source, spec, claim, model or proof change). Row 15 (spec bug, vectors): both
+branches of the sum check are now pinned on the Rust, TypeScript, extracted-code and spec
+sides. Row 21 (translator): `vectors.py` (38 lines) is a new translator of test data, not
+of the proven object; its output is diffed in CI against itself, and checked this round
+against an independent parse. A fault in it could weaken the vector checks, not a claim.
+
+### Lane 5: break it
+
+Per mutant: patch `src/primitives.rs:92` and `core.ts:64` in the clone, `cargo test --lib
+--features sign --locked` (the vector test alone, then everything except
+`failed_grinding_and_persistence_never_release_a_signature`, skipped as instructed),
+`bun run test`, re-extract, `lake build Spec`, `lake build Proofs`. The clone was restored
+and rebuilt green afterwards (3643 jobs, `formal/Spec`, `src` and `tests/vectors.json`
+identical to the repo's).
+
+| Mutant | Rust `verify_vectors` | TypeScript tests | Extracted vectors | Proofs |
+|---|---|---|---|---|
+| R20 `sum >= TARGET_SUM` | **fail**: "salt overshoots the target sum", `left: Ok(())  right: Err(InvalidSignature)` (12 pass, 1 fail of 13 run) | **fail**: "vector: salt overshoots the target sum" (15 pass, 1 fail) | **fail**: `Spec/ExtractedVectors.lean:33` | fail (`Lemmas.lean:496`) |
+| R29 `sum <= TARGET_SUM` | **fail**: "salt misses the target sum", `left: Ok(())  right: Err(InvalidSignature)` (12 pass, 1 fail of 13 run) | **fail**: "vector: salt misses the target sum" (15 pass, 1 fail) | **fail**: `Spec/ExtractedVectors.lean:32` | fail (`Lemmas.lean:496`) |
+
+R29 survived all three vector columns in round 4; it survives none now. A verifier with no
+sum check accepts both vectors (oracle column above), so it is killed twice.
+
+Vector-data mutants:
+
+| Mutant | Outcome |
+|---|---|
+| V1 `Spec/Vectors.lean` put back to its `c0f20cf` bytes | **Caught**: `vectors.py` regenerates a different file, so the extract job's `git diff --exit-code -- formal/Spec` is red. (Survived in round 4.) |
+| V2 a byte dropped from a signature in `Spec/Vectors.lean` | **Caught** the same way. With the byte dropped in the JSON instead: Rust `verify_vectors` panics at `tests.rs:532` (`from_slice`), the TypeScript vector test fails. |
+| V4 the two off-target cases swapped in the JSON, Lean data regenerated | **Caught**: `Spec/Vectors/Winternitz.lean:29` (the `sum = 397` kernel check). `vectors.py` names cases by position; this check pins the two that matter. |
+| V3 `tests/vectors.json` put back to its `c0f20cf` bytes (the under-target case carries the valid signature's elements), Lean data regenerated from it | **Survives**: Rust 14 passed, TypeScript 16 pass, `lake build Spec` and `Proofs` green, and the extract diff is empty by construction. With this JSON, R29 survives again (round 4's result on these bytes). |
+
+**Counterexamples**: none against the claims. **ZK**: not applicable.
+
+### Findings
+
+No new finding.
+
+**R4-2, remainder (carried, not new).** Confirmed by V3. The delta ties the Lean data to
+the JSON; nothing ties the JSON to its generator or says what the two off-target vectors
+must be. `regenerate_verify_vectors` is `#[ignore]` and CI does not run it and diff; the
+two `#guard`s round 4 suggested are not there. So the property both fixes exist for (each
+off-target signature is signed for its own codeword) holds today, by this round's oracle
+and probe, and is held by no gate: a regenerated-then-edited or stale JSON, or a fixture
+key change that the generator's hand-written chain starts do not follow (R4-3, first note,
+unchanged in `693e15f`: the new closure still rebuilds the starts, the tweak and the
+digits itself), turns either vector back into a chain mismatch with everything green. No
+claim is affected: the proofs kill both mutants whatever the vectors say. Either fix is a
+few lines: a CI step that runs the generator and diffs `tests/vectors.json`, or two
+`#guard`s in `Spec/Vectors/Winternitz.lean` (`rt5/probe.lean` has both properties, true
+for both vectors). Or one line under "What the claims do not say". Bug class 15.
+
+**Notes.** Not blocking, not findings.
+- `vectors.py` is not in the trusted-base table. It does not belong to the proof's trusted
+  base; it is in the guard bullet. Fine as it is.
+- The extract job's `git diff --exit-code` does not see untracked files, so a new file
+  written by Aeneas or `vectors.py` under `formal/Spec` would not turn it red on its own.
+  Older than this delta; no reproducer of harm (a new extracted file would change
+  `Funs.lean`'s imports, which is tracked).
+
+### Round 4 findings
+
+| Finding | Status |
+|---|---|
+| R4-1 under-target vector does not kill R29 | **Closed.** R29 fails `verify_vectors`, the TypeScript vector test and `Spec/ExtractedVectors.lean:32`. |
+| R4-2 nothing ties `Spec/Vectors.lean` to `tests/vectors.json`; no check says what the off-target bytes are | **First half closed** (V1, V2 caught; byte-for-byte reproduction). **Second half open**, not disclosed (V3). |
+| R4-3 notes | `test_inputs` line fixed. The generator's second copy of the chain starts and digit extraction: unchanged. |
+| R3-2 notes on claim 8 | Unchanged: no `.witness` for the `k'` hypothesis, no bold label on claim 8's docstring. |
+| R2-2 R26–R28 survive Lean | **Disclosed, open** (unchanged). |
+| R2-5 no comparator verdict, no mutation job | **Open** until the PR's CI run. |
+
+### Regressions
+
+None found. Every claim statement, the spec, the bridge, the extraction, the proofs and
+the gates other than the extract job's diff path are byte-identical to round 4's target.
+The four vectors that were not regenerated (valid, other message, over-target, flipped
+element) and the public key are unchanged in `tests/vectors.json`; only the under-target
+signature's elements changed (34 of the 36), and its salt did not.
+
+### Before approval
+
+R4-1 needs nothing more. For the remainder of R4-2 pick one: the CI diff of the
+generator's output, the two `#guard`s, or a line in `CLAIM.md`; until then the Approval
+paragraph's "R4-2 ... fixed" says a little more than is true. Take the comparator verdict
+from CI. This round has no new confirmed finding, so by the bar's wording it counts as a
+clean round; the carried item above is the one thing an auditor would still ask about.

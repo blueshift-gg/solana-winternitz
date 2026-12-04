@@ -1,6 +1,6 @@
 # Formal verification claims
 
-Status: **proven; red team rounds 1 to 4 done, round 4's fixes await round 5.** Grade: **none**.
+Status: **proven; red team rounds 1 to 5 done, round 5 with no new finding.** Grade: **none**.
 
 ## solana-winternitz
 
@@ -135,5 +135,7 @@ finding R3-1 (the over-target vector did not reach the sum check in Rust) is fix
 signing that vector from the secret chains. Round 4: R3-1 closed, all eight claims keep
 their approval; its findings R4-1 (the under-target vector had the same flaw) and R4-2
 (nothing tied `Spec/Vectors.lean` to `tests/vectors.json`) are fixed by signing both
-off-target vectors and generating the Lean data in `extract.sh`, and await round 5.
+off-target vectors and generating the Lean data in `extract.sh`. Round 5: no new finding
+and no new survivor; the one carried item (nothing checked that the off-target vectors are
+signed for their own codewords) is closed by two `#guard`s in `Spec/Vectors/Winternitz.lean`.
 Leo: not yet.
