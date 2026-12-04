@@ -1,6 +1,6 @@
 # Formal verification claims
 
-Status: **proven; red team rounds 1 and 2 done, claim 8 awaits round 3.** Grade: **none**.
+Status: **proven; red team rounds 1 to 3 done, round 3's fix awaits round 4.** Grade: **none**.
 
 ## solana-winternitz
 
@@ -120,6 +120,8 @@ Besides Out of scope:
   build: Vector and `solana-xmss` use a path override until 0.4.0 is published.
 - **The trusted-side CI guard** covers `Spec/`, `Claims/` and `comparator.json`, not
   `extract.sh`, the lakefile, the toolchain pins or the workflow.
+- **Leaf indices in the Rust tests.** No Rust or TypeScript test of this crate leaves leaf
+  0; byte-order mistakes in the index are caught by the proofs and by the Lean leaf vector.
 - **The Rust signer.** Claim 6's `sign` is the Lean transcription of Construction 3's Sign,
   pinned to the Rust signer by one vector; `hazmat`'s signing code is not extracted.
 - **A whole verification** in the spec is checked compiled (`#guard`), not by the kernel:
@@ -128,5 +130,6 @@ Besides Out of scope:
 ### Approval
 
 Red team round 1 (`REDTEAM.md`): claims 1, 2, 3a, 3b, 4 and 6 approved as stated. Round 2:
-all seven approved, claims 5 and 7 in their revised form. Claim 8 and the over-target
-vector were added for round 2's findings R2-1 and R2-3 and await round 3. Leo: not yet.
+all seven approved, claims 5 and 7 in their revised form. Round 3: claim 8 approved; its
+finding R3-1 (the over-target vector did not reach the sum check in Rust) is fixed by
+signing that vector from the secret chains, and awaits round 4. Leo: not yet.

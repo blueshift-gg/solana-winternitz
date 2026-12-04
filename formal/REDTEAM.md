@@ -529,3 +529,191 @@ the session scratch directory if they are wanted as its seed.
 Close R2-1 (four `rfl` claims and their `comparator.json` entries), bring `CLAIM.md` up to
 date (R2-4), and take the comparator verdict from the PR's first CI run (R2-5). R2-2 and
 R2-3 are cheap and worth doing in the same change; neither blocks the seven claims.
+
+## Round 3: claim 8 and the over-target vector
+
+- Date: 2026-12-04
+- Target: `092694f`, clean tree. Scope is the delta since round 2's `e5507da`: `51e4efc`
+  (the "salt overshoots the target sum" vector in `tests/vectors.json`, `src/tests.rs`,
+  the TypeScript test) and `092694f` (claim 8 and its proof, the vector in
+  `Spec/Vectors.lean`, `Spec/Vectors/Winternitz.lean`, `Spec/ExtractedVectors.lean`,
+  `comparator.json`, `CLAIM.md`, `README.md`).
+- Non-test source is still `d79fd1b`: `git diff --stat d79fd1b HEAD -- src ':!src/tests.rs'
+  program Cargo.toml Cargo.lock` is empty. `Spec/Winternitz.lean`, `Spec/Bridge.lean`,
+  `Spec/Keccak.lean`, `Spec/Extracted/`, `extract.sh`, the lakefile, the pins, both gate
+  scripts and `.github/` are unchanged since `e5507da`. Rounds 1 and 2 of this file are
+  unchanged by the commit.
+- Nothing in the repo was edited except this file. Builds, mutants and probes ran in
+  copy-on-write clones under the session scratch directory (`rt3/`); no `lake build` ran in
+  the repo and no process I did not start was touched.
+
+**Plainly: one new confirmed finding with a mutation survivor (R3-1).** The new vector
+does not do what R2-3 asked: the Rust mutant `sum >= TARGET_SUM` still passes all 14 Rust
+tests, all 16 TypeScript tests and every extracted-code vector. It is a test gap, not a
+claims gap: the proofs kill it. Claim 8 itself is right and closes R2-1 with no survivor.
+
+### Verdict per claim
+
+| # | Claim | Verdict |
+|---|---|---|
+| 1–6 | as in round 2 | **Approve**, unchanged. Statements identical in `Claims/` and `Proofs/`. |
+| 7 | `hash_inputs_distinct` (+ `.witness`) | **Approve**, now without round 2's reservation: claim 8 ties its table to the spec. |
+| 8 | `hash_inputs_are_hashed` | **Approve.** It is the statement R2-1 asked for; B01 and B02 die, and die only here. Notes in R3-2. |
+
+### Lane 1: gates
+
+| Gate | Outcome |
+|---|---|
+| Build freshness | `lake build Spec Proofs Claims` in a clone of the repo's `.lake`: "Build completed successfully (3643 jobs)" in 6 s, nothing rebuilt. Includes the two new `decide +kernel` checks and the two new `#guard`s. |
+| `lake comparator`, `--paranoid`, `lake check` | Not rerun by me (no `bwrap` on this machine). The author reports a separate Linux sandbox run; I did not see its output, so I record no verdict for it. |
+| Comparator stand-in (round 2's `cmp.lean`) | Green, 14 of 14: same statement on both sides, a `theorem`, axioms within the standard three, no statement constant from `Proofs`. Claim 8: 685 statement constants, 56 from `Spec`. |
+| `fv_witness` | Green. It does not look at claim 8's hypothesis (R3-2). |
+| `fv_axioms` | Green: "807 declarations under [Spec, Proofs] use only [propext, Quot.sound, Classical.choice]". |
+| `fv_init.py .. --check` | "in sync". |
+| Aeneas regeneration and diff | Green: `extract.sh` with Aeneas `d86aa34c` into scratch; `Funs.lean` and `Types.lean` identical to the repo's. |
+| Escape hatches | None under `Spec/` (hand-written) or `Proofs/`. |
+| Trusted-side guard | Workflow unchanged; not exercised again. The delta touches `Spec/`, `Claims/` and `comparator.json`, so the PR needs the label. |
+| `cargo test --lib --features sign --locked` | Green: 14 passed, 2 ignored. |
+| `bun test` | Green: 16 pass. |
+| sBPF / `.so` | Not rerun: no non-test source change since round 2. |
+
+### Lane 2: claims (claim 8)
+
+- **Right statement.** Each conjunct equates a spec function with the hash of a
+  `HashInput`, over every value of the Rust types, so `HashInput.bytes` is no longer a free
+  table. Hashing in `Spec/Winternitz.lean` happens only in `trunc` (used by `walk`,
+  `leafHash`, `node`) and in `encode`'s `keccak256`; those are the four conjuncts.
+- **The `k'` hypothesis** (`k'.val = k.val + 1`):
+  - Not vacuous: `k = 0, k' = 1` (probe P1).
+  - Not too weak on the table side: every `k' ≠ 0` has its `k` (P1b), so every chain entry
+    of the table with position ≥ 1 is covered.
+  - Load-bearing: with `k'.val = k.val` the proof fails (H11); without it the statement is
+    false.
+  - It excludes exactly `k = 255`. There the spec's step wraps (`UInt8.ofNat 256 = 0`) and
+    equals the table's `k = 0` entry (P2, proven). Nothing reaches it: digits are below 16
+    (P5), so `leaf`, `publicLeaf` and `sign` walk positions 0 to 15 only.
+- **What it leaves to reading** (notes, R3-2): only a one-step walk is stated; the
+  equalities are of hashes, not of inputs.
+- **Statement mutants** (proof copied to scratch, statement changed): all fail. H10
+  hypothesis dropped; H11 `k' = k`; H12 two steps; H13 `sum ≥ targetSum`; H14 leaf at
+  `l + 1`; H15 node children swapped; H16 `i` and `k'` swapped; H17 message at leaf 0.
+  Control passes.
+- Axioms of the proof: the standard three. No new hypothesis on any other claim.
+
+### Lane 3: link and coverage
+
+- New vector recomputed with round 2's independent Python oracle: digit sum 397, rejected.
+  All five cases agree with their `valid` flag; `Spec/Vectors.lean` holds the same bytes as
+  `tests/vectors.json` for the key and all five cases.
+- Extraction unchanged (lane 1). Nothing new ships outside the claims.
+- `CLAIM.md` still names `d79fd1b` as the source identity; HEAD differs from it in
+  `src/tests.rs`, `tests/vectors.json` and the TypeScript test only. Worth one clause.
+
+### Lane 4: bug-class walk
+
+Rows 1–5, 10, 11: not applicable, as before. Rows 6, 7, 8, 9, 12, 13, 14, 16, 18, 19, 21:
+unchanged from round 2 (no source, model or machinery change). Changed rows:
+
+| # | Class | Status |
+|---|---|---|
+| 15 | Spec bug | S20 is now killed by a kernel vector (`Spec/Vectors/Winternitz.lean:31`). All ten trusted-side mutants of this round are killed. |
+| 17 | Vacuous claim | `fv_witness` green, but blind to a hypothesis inside a conjunct (R3-2). Satisfiable here (P1). |
+| 20 | Claim about the wrong object | R2-1 closed: B01, B02 and six further table mutants die in `hash_inputs_are_hashed`. |
+
+### Lane 5: break it
+
+**Trusted-side mutants (10)**, each with `lake build Spec` then `lake build Proofs` in the
+scratch clone; the clone was rebuilt green afterwards (3643 jobs).
+
+| Mutant | Vectors | Proofs: failing modules |
+|---|---|---|
+| B01 `HashInput.leaf` level 0 → 5 | pass | `hash_inputs_are_hashed` |
+| B02 `HashInput.message` salt and `P` swapped | pass | `hash_inputs_are_hashed` |
+| B03 `HashInput.chain` drops `k` | pass | `hash_inputs_are_hashed`, `hash_inputs_distinct` |
+| B05 `HashInput.chain` `i` and `k` swapped | pass | `hash_inputs_are_hashed` |
+| B06 `HashInput.node` children swapped | pass | `hash_inputs_are_hashed` |
+| B07 `HashInput.leaf` drops the leaf index | pass | both |
+| B08 `HashInput.message` drops the leaf index | pass | both |
+| B09 `HashInput.chain` position `k + 1` | pass | both |
+| B10 `HashInput.node` level fixed at 1 | pass | both |
+| S20 spec `encode` accepts `sum ≥ T` | **fail** (`Vectors/Winternitz.lean:31`) | `Lemmas`, `encode_sound`, `incomparable`, `hash_inputs_are_hashed` |
+
+B01, B02, B05 and B06 leave claim 7 provable, so claim 8 is the only thing between them
+and a green tree. No vector reads the table; that is expected.
+
+**Rust and TypeScript mutants (5).**
+
+| Mutant | Rust tests | Extracted vectors | Proofs |
+|---|---|---|---|
+| R20 `sum >= TARGET_SUM` (`src/primitives.rs:92`) | **pass (14)** | **pass** (`lake build Spec` green after re-extraction) | fail (`Lemmas.lean:496`) |
+| T20 the same in `packages/winternitz/src/core.ts:64` | — ; `bun test`: **pass (16)** | — | — |
+| R04 message tweak leaf big-endian | **pass** | (killed, round 2) | (killed, round 2) |
+| R05 chain tweak leaf little-endian | **pass** | (killed, round 2) | (killed, round 2) |
+| R17 leaf hash index fixed at 0 | **pass** | (killed, round 2) | (killed, round 2) |
+
+**Counterexamples**: none against the claims. **ZK**: not applicable.
+
+### Findings
+
+**R3-1. The over-target vector does not kill the over-target mutant.** Confirmed; mutation
+survivor in the Rust and TypeScript suites and in `Spec.ExtractedVectors` (table above).
+The vector is the valid signature with its salt replaced. Under `sum >= TARGET_SUM` the
+mutant accepts the 397 codeword, walks chain elements that were signed for another
+codeword, gets a different leaf and returns `InvalidSignature` anyway. The oracle shows
+the same: real and `>=` verifier both reject the shipped case. Only the spec-level check
+`encode … = none` sees the difference, and that kills S20, not R20.
+
+The vector that separates them carries chain elements made for the over-target codeword:
+with the vector's documented chain starts, walk chain `i` from position 0 to digit `x_i` of
+the 397 codeword, under the same salt. Built with the oracle
+(`/private/tmp/claude-501/s/725489772509/scratchpad/rt3/forged.hex`) and run as a throwaway
+Rust test in scratch:
+
+```
+unmutated:  test tests::rt3_forged_overshoot ... ok          (Err(InvalidSignature))
+R20:        test tests::rt3_forged_overshoot ... FAILED      left: Ok(())  right: Err(InvalidSignature)
+```
+
+Fix: in `regenerate_verify_vectors`, build the over-target case's elements from the
+secret chains at the over-target codeword's digits instead of copying the valid
+signature's (replace the current case; it adds nothing the below-target case lacks at the
+`verify` level). Or assert `primitives::encode(..).is_none()` on the over-target salt in a
+Rust test and the same in TypeScript. The second half of R2-3 is also still open: no Rust
+test leaves leaf 0 (R04, R05, R17 pass the suite). Claims 1, 2, 4 and 5 cover all four
+mutants, so this blocks no claim; it means the non-Lean suites would ship R20. Bug class 15.
+
+**R3-2. Notes on claim 8.** Not blocking.
+- `fv_witness` requires a witness only for hypotheses at the top of a claim. Claim 8 is a
+  conjunction, so its `k'.val = k.val + 1` gets no vacuity check. It is satisfiable (P1);
+  splitting the chain conjunct into its own theorem with a `.witness` would make the gate
+  say so.
+- A walk of more than one step is not mentioned. It is one-step walks composed
+  (`walk p l i pos (n+1) x = walk p l i (pos+1) n (walk p l i pos 1 x)` is `rfl`, P4), and
+  the positions stay within 1 to 15 (P5). That the composite functions `leaf`, `verify`,
+  `publicLeaf` and `sign` hash nothing else is read off their definitions.
+- The conjuncts equate hashes, not inputs. A wrong table would need a Keccak collision for
+  every argument to pass, so this is a remark on the form only.
+- `Claims/SolanaWinternitz.lean:6` still says "claims 4–7 are properties of the
+  construction"; claim 8's docstring lacks the bold label the others have.
+
+### Round 2 findings
+
+| Finding | Status |
+|---|---|
+| R2-1 claim 7's table unlinked | **Closed** by claim 8. B01 and B02 killed. |
+| R2-2 R26–R28 survive Lean | **Disclosed, open** (unchanged). |
+| R2-3 no over-target vector; tests stay at leaf 0 | **Half closed.** Spec side closed: S20 dies on a kernel vector. Rust and TypeScript side open: R20, R04, R05, R17 still pass (R3-1). |
+| R2-4 stale `CLAIM.md` / `README.md` | **Closed.** Status and grade lines current, the Rust-signer sentence is there, `README.md` says which checks are compiled. Line counts match `wc -l` (114, 110, 36, 112, 78, 33, 67). |
+| R2-5 no comparator verdict, no mutation job | **Open** until the PR's CI run; the sandbox run was not reviewed here. |
+
+### Regressions
+
+None found. No trusted file other than `Claims/`, the vector data and the two vector
+check files changed; every earlier statement is byte-identical; all gates I can run are
+green.
+
+### Before approval
+
+Replace or supplement the over-target case so that R20 dies in `verify_vectors` (R3-1),
+and take the comparator verdict from CI. Claim 8 can be approved as it stands. Because
+this round has a confirmed finding, it does not count toward Gold's two clean rounds.

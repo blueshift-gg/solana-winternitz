@@ -3,7 +3,7 @@ import Spec.Winternitz
 import Spec.Bridge
 
 /-! Claims for `solana-winternitz` (`formal/CLAIM.md`). Trusted: every theorem ends in
-`:= sorry`. Claims 1–3 are stated about the extracted Rust; claims 4–7 are properties of
+`:= sorry`. Claims 1–3 are stated about the extracted Rust; claims 4–8 are properties of
 the construction it computes (`Spec.Winternitz`), which claims 1–3 carry to the code. -/
 
 namespace SolanaWinternitz
