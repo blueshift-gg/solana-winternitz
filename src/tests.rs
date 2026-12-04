@@ -537,7 +537,7 @@ fn verify_vectors() {
         };
         assert_eq!(pk.verify(&m, &sig), expected, "{name}");
     }
-    assert_eq!(cases.len(), 4);
+    assert_eq!(cases.len(), 5);
 }
 
 /// Regenerate `tests/vectors.json`.
@@ -547,15 +547,23 @@ fn regenerate_verify_vectors() {
     fn case(name: &str, m: &[u8; MESSAGE_LEN], sig: &[u8], valid: bool) -> Value {
         serde_json::json!({ "name": name, "message": to_hex(m), "signature": to_hex(sig), "valid": valid })
     }
-    /// A salt whose digest misses the target sum, so encoding refuses it.
-    fn bad_salt(parameter: &[u8], leaf: u32, m: &[u8; MESSAGE_LEN]) -> [u8; SALT_LEN] {
+    /// A salt whose digest digits sum below the target, or above it: encoding refuses both.
+    fn bad_salt(parameter: &[u8], m: &[u8; MESSAGE_LEN], above: bool) -> [u8; SALT_LEN] {
         (0u32..)
             .find_map(|counter| {
                 let mut salt = [0xa5; SALT_LEN];
                 salt[..4].copy_from_slice(&counter.to_le_bytes());
-                primitives::encode(&salt, parameter, leaf, m)
-                    .is_none()
-                    .then_some(salt)
+                // Leaf 0's message tweak.
+                let sum: u16 = crate::hash::hashv(&[&salt, parameter, &[2, 0, 0, 0, 0], m])[..18]
+                    .iter()
+                    .map(|b| u16::from(b & 15) + u16::from(b >> 4))
+                    .sum();
+                (if above {
+                    sum > primitives::TARGET_SUM
+                } else {
+                    sum < primitives::TARGET_SUM
+                })
+                .then_some(salt)
             })
             .unwrap()
     }
@@ -567,13 +575,16 @@ fn regenerate_verify_vectors() {
     let mut other = m;
     other[31] ^= 1;
     let mut bad_sum = sig;
-    bad_sum[..SALT_LEN].copy_from_slice(&bad_salt(once_pk.parameter(), 0, &m));
+    bad_sum[..SALT_LEN].copy_from_slice(&bad_salt(once_pk.parameter(), &m, false));
+    let mut over_sum = sig;
+    over_sum[..SALT_LEN].copy_from_slice(&bad_salt(once_pk.parameter(), &m, true));
     let mut element = sig;
     element[SALT_LEN + 5 * ELEMENT_LEN] ^= 0x80;
     let cases = std::vec![
         case("valid", &m, &sig, true),
         case("other message", &other, &sig, false),
         case("salt misses the target sum", &m, &bad_sum, false),
+        case("salt overshoots the target sum", &m, &over_sum, false),
         case("chain element flipped", &m, &element, false),
     ];
 

@@ -82,7 +82,7 @@ test('explicit randomness cannot mutate retries, reenter signing, or release the
 
 // The same verify-only known answers the Rust `verify_vectors` test checks.
 test('the shared vector file has every case', () => {
-  expect(vectors.cases.length).toBe(4);
+  expect(vectors.cases.length).toBe(5);
 });
 test.each(vectors.cases)('vector: $name', ({ message, signature, valid }) => {
   const key = VerifyingKey.fromBytes(fromHex(vectors.public_key));
