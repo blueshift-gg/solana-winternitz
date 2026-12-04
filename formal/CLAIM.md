@@ -1,6 +1,6 @@
 # Formal verification claims
 
-Status: **proven; red team rounds 1 to 3 done, round 3's fix awaits round 4.** Grade: **none**.
+Status: **proven; red team rounds 1 to 4 done, round 4's fixes await round 5.** Grade: **none**.
 
 ## solana-winternitz
 
@@ -119,7 +119,7 @@ Besides Out of scope:
 - **The source identity** is written by hand and nothing compares it with what consumers
   build: Vector and `solana-xmss` use a path override until 0.4.0 is published.
 - **The trusted-side CI guard** covers `Spec/`, `Claims/` and `comparator.json`, not
-  `extract.sh`, the lakefile, the toolchain pins or the workflow.
+  `extract.sh`, `vectors.py`, the lakefile, the toolchain pins or the workflow.
 - **Leaf indices in the Rust tests.** No Rust or TypeScript test of this crate leaves leaf
   0; byte-order mistakes in the index are caught by the proofs and by the Lean leaf vector.
 - **The Rust signer.** Claim 6's `sign` is the Lean transcription of Construction 3's Sign,
@@ -132,4 +132,8 @@ Besides Out of scope:
 Red team round 1 (`REDTEAM.md`): claims 1, 2, 3a, 3b, 4 and 6 approved as stated. Round 2:
 all seven approved, claims 5 and 7 in their revised form. Round 3: claim 8 approved; its
 finding R3-1 (the over-target vector did not reach the sum check in Rust) is fixed by
-signing that vector from the secret chains, and awaits round 4. Leo: not yet.
+signing that vector from the secret chains. Round 4: R3-1 closed, all eight claims keep
+their approval; its findings R4-1 (the under-target vector had the same flaw) and R4-2
+(nothing tied `Spec/Vectors.lean` to `tests/vectors.json`) are fixed by signing both
+off-target vectors and generating the Lean data in `extract.sh`, and await round 5.
+Leo: not yet.

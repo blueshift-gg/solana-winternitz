@@ -717,3 +717,167 @@ green.
 Replace or supplement the over-target case so that R20 dies in `verify_vectors` (R3-1),
 and take the comparator verdict from CI. Claim 8 can be approved as it stands. Because
 this round has a confirmed finding, it does not count toward Gold's two clean rounds.
+
+## Round 4: the over-target vector, signed from the chains
+
+- Date: 2026-12-04
+- Target: `c0f20cf`, clean tree. Scope is the delta since round 3's `092694f`: `1980c44`
+  (`tests/vectors.json`, the generator in `src/tests.rs`) and `c0f20cf` (the same bytes in
+  `Spec/Vectors.lean`, two notes in `CLAIM.md`, one comment in `Claims/`), then a short
+  fresh pass.
+- Non-test source is still `d79fd1b`: `git diff --stat d79fd1b HEAD -- src ':!src/tests.rs'
+  program Cargo.toml Cargo.lock` is empty. Since `092694f` nothing changed under
+  `Spec/Winternitz.lean`, `Spec/Bridge.lean`, `Spec/Keccak.lean`, `Spec/Extracted/`,
+  `Spec/Vectors/`, `Spec/ExtractedVectors.lean`, `Proofs/`, `comparator.json`,
+  `extract.sh`, `.github/`, `packages/` or `program/`. Rounds 1 to 3 of this file are
+  untouched by the commit (`git diff 092694f HEAD -- formal/REDTEAM.md` removes no line).
+- Nothing in the repo was edited except this file. Builds, mutants and probes ran in a
+  copy-on-write clone under the session scratch directory (`rt4/`); no `lake build` ran in
+  the repo; the only processes stopped were test binaries this round started.
+
+**Plainly: R3-1 is closed. The mutant `sum >= TARGET_SUM` now fails the crate's Rust
+tests, the TypeScript tests and the extracted-code vectors, and the vector is what its name
+says. No claim is affected and no regression was found. The round is not clean: the fresh
+pass has two new confirmed findings, both test gaps on the vector side, neither recorded in
+`CLAIM.md`.** R4-1: the mirror mutant `sum <= TARGET_SUM` passes `verify_vectors` and every
+extracted-code vector (the under-target vector has the flaw R3-1 had). R4-2: the Lean copy
+of the vector data can go stale or lose a byte with every Lean gate green. The proofs kill
+both Rust mutants, as before.
+
+### Verdict per claim
+
+| # | Claim | Verdict |
+|---|---|---|
+| 1–8 | as in round 3 | **Approve**, unchanged. `Claims/` differs from `092694f` in one comment ("claims 4–8"); the comparator stand-in reports the same statement on both sides for all 14 names. |
+
+### Lane 1: gates
+
+| Gate | Outcome |
+|---|---|
+| Build freshness | `lake build Spec Proofs Claims` in a clone of the repo's `.lake`: "Build completed successfully (3643 jobs)", nothing rebuilt. |
+| `lake comparator`, `--paranoid`, `lake check` | Not run by me (no `bwrap` here; run separately in the Linux sandbox). No verdict recorded from this round. |
+| Comparator stand-in (round 2's `cmp.lean`) | Green, 14 of 14, `bad=0`: same statements, axioms within the standard three. |
+| `fv_witness` | Green. |
+| `fv_axioms` | Green: "807 declarations under [Spec, Proofs] use only [propext, Quot.sound, Classical.choice]". |
+| `fv_init.py .. --check` | "in sync". |
+| Aeneas regeneration and diff | Green: `extract.sh` with Aeneas `d86aa34c` in the clone; `Spec/Extracted/` identical to the repo's. |
+| Escape hatches | None under hand-written `Spec/` or `Proofs/`. |
+| Trusted-side guard | Workflow unchanged; not exercised again. The delta touches `Spec/Vectors.lean` and `Claims/`, so the PR needs the label. |
+| `cargo test --lib --features sign --locked` | Green: 14 passed, 2 ignored. |
+| `bun test` | Green: 16 pass. |
+| sBPF / `.so` | Not rerun: no non-test source change since round 2. |
+
+### Lane 2: claims
+
+No statement changed. Nothing to re-judge; round 3's verdicts stand.
+
+### Lane 3: link and coverage (the vector)
+
+- **The generator reproduces the file.** `regenerate_verify_vectors` run in the clone
+  writes a `tests/vectors.json` byte-identical to the committed one.
+- **The vector is what its name says.** With round 2's independent Python oracle: the
+  salt's digit sum is 397; the case's 36 elements are exactly the documented chain starts
+  walked to the 397 codeword's digits (equal to the signature round 3 forged by hand,
+  `rt3/forged.hex`); the real verifier refuses it and a verifier with `>=` accepts it. The
+  message is the valid case's. On the spec (probe, `lake env lean`): the chains of
+  `overshotSignature`, walked from the 397 digits to the top, hash to `publicKey.take 23`,
+  and the elements equal what `sign`'s body builds from `chainStarts`. So the sum check is
+  the only thing that refuses it.
+- **Same bytes in Lean.** `Spec/Vectors.lean` holds the key and all five cases of
+  `tests/vectors.json` byte for byte (messages and signatures, 853 bytes each).
+- `CLAIM.md`: line counts still match `wc -l` (114, 110, 36, 112, 78, 33, 67). The new
+  "Leaf indices in the Rust tests" note is accurate: R04, R05 and R17 still pass all 14
+  Rust tests.
+- The valid case and the over-target case are two signatures under one test key for the
+  same message. The key's chain starts are published in the file, so nothing is lost.
+
+### Lane 4: bug-class walk
+
+Rows 1–5, 10, 11: not applicable, as before. Rows 6–9, 12–14, 16–21: unchanged from round
+3 (no source, spec, claim, model or machinery change). Row 15 (spec bug, vectors): the
+over-target branch is now pinned on the Rust, TypeScript and extracted-code side as well as
+on the spec; the under-target branch is pinned on the spec only (R4-1).
+
+### Lane 5: break it
+
+Per Rust mutant: patch the clone, `cargo test --lib --features sign --locked`, re-extract
+with Aeneas, `lake build Spec`, `lake build Proofs`. The clone was re-extracted and rebuilt
+green afterwards (3643 jobs, `Spec/Extracted/` identical to the repo's).
+
+| Mutant | Rust tests | TypeScript tests | Extracted vectors | Proofs |
+|---|---|---|---|---|
+| R20 `sum >= TARGET_SUM` (`src/primitives.rs:92`, `core.ts:64`) | **fail**: `verify_vectors`, "salt overshoots the target sum", `left: Ok(())  right: Err(InvalidSignature)` | **fail**: "vector: salt overshoots the target sum" (15 pass, 1 fail) | **fail**: `Spec/ExtractedVectors.lean:33` | fail (`Lemmas.lean:496`) |
+| R29 `sum <= TARGET_SUM` (new) | `verify_vectors` **passes**; the other 12 non-ignored tests pass (13 of 14); one signer test (`failed_grinding_and_persistence_never_release_a_signature`, 7 s unmutated) did not finish in 25 minutes and was stopped: no assertion failed, its search for a refused salt (`signer.rs:353`) rebuilds the public key on each try and refused salts are 2^-17.4 under the mutant | fail, in a signer test ("explicit randomness cannot mutate retries…"); all five vector cases **pass** | **pass** (`lake build Spec` green) | fail (`Lemmas.lean:496`) |
+| R04, R05, R17 (leaf index) | pass (14), as disclosed in `CLAIM.md` | — | (killed, round 2) | (killed, round 2) |
+
+Vector-data mutants, Lean side (`lake build Spec` then `Proofs` in the clone):
+
+| Mutant | Vectors | Proofs |
+|---|---|---|
+| V1 `Spec/Vectors.lean` put back to its `092694f` bytes (the over-target case with the valid signature's elements) | **pass** | pass |
+| V2 last byte of `overshotSignature` dropped (852 bytes) | **pass** | pass |
+
+**Counterexamples**: none against the claims. **ZK**: not applicable.
+
+### Findings
+
+**R4-1. The under-target vector does not kill the under-target mutant.** Confirmed;
+mutation survivor in `verify_vectors` and in `Spec.ExtractedVectors` (R29 above). It is
+R3-1 mirrored. "salt misses the target sum" (digit sum 311) is the valid signature with its
+salt replaced, so under `sum <= TARGET_SUM` the verifier accepts the 311 codeword, walks
+elements signed for another codeword and refuses anyway. The spec side is fine: a spec
+`encode` with `≤` (S29, run in the clone) fails the kernel check at
+`Spec/Vectors/Winternitz.lean:26`. Under this mutant the verifier takes 99.9994% of salts as codewords (exact count over 16^36; sums above
+388 are 2^-17.4), and two accepted codewords can be comparable. It is weaker than R20 as an
+attack: a codeword at or above an honest 388 codeword in every digit, with sum ≤ 388, is
+that codeword, so one honest signature still gives no forgery by walking forward. The
+proofs kill it (`encode_spec`, hence claims 1, 2 and 6), so no claim is affected; no vector
+on the Rust or extracted side does. The Rust suite turns slow, not red, in the time I gave
+it (25 minutes for one test; the CI `test` job has no timeout of its own).
+Fix, same as the last one: in `regenerate_verify_vectors` build the under-target case's
+elements from the chain starts at its own digits (the loop added in `1980c44`, run for
+both salts). Bug class 15.
+
+**R4-2. Nothing ties `Spec/Vectors.lean` to `tests/vectors.json`, and no check says what
+the over-target bytes are.** Confirmed (V1, V2). Round 2 noted that the file says
+"Generated" with no generator and no diff; `c0f20cf` is the first time the gap mattered:
+the fix had to be copied by hand, and with the old bytes left in place every Lean gate is
+green (V1) while the extracted-code vector does not kill R20 (round 3's result on those
+bytes). `ExtractedVectors.arr` also
+turns a wrong-length vector into zeros, which any rejected case then passes (V2). Two
+`#guard`s in `Spec/Vectors/Winternitz.lean` would pin the property the vector exists for
+(both pass today; probe in the session scratch `rt4/probe.lean`): the over-target
+signature's chains, walked from the 397 digits to the top, hash to `publicKey.take 23`; and
+its elements are `chainStarts` walked to those digits. A generated `Vectors.lean` diffed in
+CI would close the rest. Not in `CLAIM.md`. Bug class 15, 21.
+
+**R4-3. Notes.** Not blocking.
+- The generator writes the chain starts (`(i mod 251) xor 7`), the message tweak and the
+  digit extraction a second time instead of reading them from `key(7)` and `encode`. It
+  reproduces the file today; if the fixture key changes, the regenerated case silently
+  becomes a chain mismatch again and `verify_vectors` stays green. The guards of R4-2
+  would catch it on the Lean side.
+- `tests/vectors.json`'s `test_inputs` line does not say that the over-target case is
+  signed for its own codeword.
+
+### Round 3 findings
+
+| Finding | Status |
+|---|---|
+| R3-1 over-target vector does not kill R20 | **Closed.** R20 fails `verify_vectors`, the TypeScript vector test and `Spec/ExtractedVectors.lean:33`. Its last sentence (no Rust test leaves leaf 0) is now disclosed in `CLAIM.md`. |
+| R3-2 notes on claim 8 | Comment in `Claims/` fixed ("claims 4–8"). The rest unchanged: no `.witness` for the `k'` hypothesis, no bold label on claim 8's docstring. |
+| R2-2 R26–R28 survive Lean | **Disclosed, open** (unchanged). |
+| R2-5 no comparator verdict, no mutation job | **Open** until the PR's CI run. |
+
+### Regressions
+
+None found. Every claim statement, the spec, the bridge, the extraction, the proofs and
+the gates are byte-identical to round 3's target; the only trusted-side change is vector
+data and one comment.
+
+### Before approval
+
+R3-1 needs nothing more. R4-1 and R4-2 are cheap (one more loop in the generator, two
+`#guard`s) and block no claim; if they are left, add a line for each under "What the
+claims do not say". Take the comparator verdict from CI. Because this round has confirmed
+findings, it does not count toward Gold's two clean rounds.

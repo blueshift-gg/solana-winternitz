@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Regenerate the Aeneas extraction under Spec/Extracted/ from the Rust. CI runs it and fails
-# on any diff, so the generated files always match the code they claim to be.
+# Regenerate the Aeneas extraction under Spec/Extracted/ from the Rust, and Spec/Vectors.lean
+# from tests/vectors.json. CI runs it and fails on any diff, so the generated files always
+# match what they claim to be.
 #
 #   AENEAS=<aeneas checkout> formal/extract.sh [dest]     (dest defaults to formal/)
 set -euo pipefail
@@ -17,3 +18,5 @@ tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 "$AENEAS/bin/aeneas" -backend lean -split-files -use-lean-modules false -all-computable \
   -dest "$dest" -subdir Spec/Extracted/SolanaWinternitz "$tmp/solana_winternitz.llbc" >/dev/null
 rm -f "$dest"/Spec/Extracted/SolanaWinternitz/*_Template.lean
+# The crate's vectors as Lean data, so the Lean checks run on what the Rust tests run on.
+python3 "$root/formal/vectors.py" "$root/tests/vectors.json" "$dest/Spec/Vectors.lean"

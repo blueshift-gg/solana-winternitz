@@ -30,7 +30,8 @@ bash formal/install-aeneas.sh d86aa34c75fd036ac139eb6e65da1cacc5492d0f ~/code/ae
 AENEAS=~/code/aeneas formal/extract.sh
 ```
 
-CI's `extract` job runs the same and fails on any diff under `Spec/Extracted/`. Aeneas
+The same script writes `Spec/Vectors.lean` from `tests/vectors.json` (`formal/vectors.py`).
+CI's `extract` job runs it and fails on any diff under `Spec/`. Aeneas
 prints two warnings about `core::iter::range::Step` fields missing from its Lean model;
 the extracted code does not use them.
 
