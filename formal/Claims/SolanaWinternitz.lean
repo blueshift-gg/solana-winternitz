@@ -1,0 +1,107 @@
+import Spec.Extracted.SolanaWinternitz.Funs
+import Spec.Winternitz
+import Spec.Bridge
+
+/-! Claims for `solana-winternitz` (`formal/CLAIM.md`). Trusted: every theorem ends in
+`:= sorry`. Claims 1–3 are stated about the extracted Rust; claims 4–7 are properties of
+the construction it computes (`Spec.Winternitz`), which claims 1–3 carry to the code. -/
+
+namespace SolanaWinternitz
+
+open Aeneas.Std Spec.Bridge Spec.Winternitz solana_winternitz
+
+/-- **Claim 1, the verifier.** For every key, message and signature, `verify` returns —
+it never panics — and it returns `Ok` exactly when Construction 3's Ver accepts
+(`Spec.Winternitz.verify`); every other input gets `InvalidSignature`. -/
+theorem verify_correct (pk : VerifyingKey) (m : Array U8 32#usize) (sig : Signature) :
+    VerifyingKey.verify pk m sig = Result.ok
+      (if verify (octets pk) (octets m) (octets sig) then core.result.Result.Ok ()
+       else core.result.Result.Err Error.InvalidSignature) := sorry
+
+/-- **Claim 2, the leaf.** For every input (every leaf index), `primitives::leaf` returns —
+it never panics — the leaf Construction 3's Ver computes (`Spec.Winternitz.leaf`), or
+`None` exactly when the salt misses the target sum. `solana-xmss` builds on this. -/
+theorem leaf_correct (p : Array U8 18#usize) (leaf : U32) (salt : Array U8 25#usize)
+    (elements : Array U8 828#usize) (m : Array U8 32#usize) :
+    ∃ r, primitives.leaf p leaf salt elements m = Result.ok r ∧
+      r.map octets = Spec.Winternitz.leaf (octets p) leaf.val (octets salt) (octets elements)
+        (octets m) := sorry
+
+/-- **Claim 3a, the node.** Above level 0, `primitives::node` returns Construction 1's
+node (`Spec.Winternitz.node`). -/
+theorem node_correct (p : Array U8 18#usize) (level : U8) (index : U32)
+    (left right : Array U8 23#usize) (hlevel : level.val ≠ 0) :
+    ∃ n, primitives.node p level index left right = Result.ok n ∧
+      octets n = node (octets p) level.val index.val (octets left) (octets right) := sorry
+
+theorem node_correct.witness :
+    ∃ (_p : Array U8 18#usize) (level : U8) (_index : U32) (_left _right : Array U8 23#usize),
+      level.val ≠ 0 := sorry
+
+/-- **Claim 3b, level 0 is refused.** `primitives::node` panics at level 0 (its `assert!`) for every
+other input, so it cannot produce a value in the leaves' hash domain. -/
+theorem node_level_zero (p : Array U8 18#usize) (index : U32) (left right : Array U8 23#usize) :
+    primitives.node p 0#u8 index left right = Result.fail Aeneas.Std.Error.assertionFailure := sorry
+
+/-- **Claim 4, codewords.** Whatever `encode` accepts is 36 digits below 16 that sum to
+the target, 388 — so a verifier walks exactly `36·15 − 388 = 152` chain steps. -/
+theorem encode_sound (salt p : List UInt8) (leaf : Nat) (m : List UInt8) (x : List Nat)
+    (hx : encode salt p leaf m = some x) :
+    x.length = 36 ∧ x.sum = 388 ∧ ∀ d ∈ x, d ≤ 15 := sorry
+
+theorem encode_sound.witness :
+    ∃ (salt p : List UInt8) (leaf : Nat) (m : List UInt8) (x : List Nat),
+      encode salt p leaf m = some x := sorry
+
+/-- **Claim 5, incomparability (Lemma 7).** Two different codewords of the same length and
+sum each have a digit strictly below the other's. A signature for `x` therefore never
+reveals every chain element a signature for `y` needs: some chain would have to be walked
+backwards. With claim 4 this holds for any two different accepted codewords. -/
+theorem incomparable (x y : List Nat) (hlen : x.length = y.length) (hsum : x.sum = y.sum)
+    (hne : x ≠ y) : ∃ i, i < x.length ∧ x.getD i 0 < y.getD i 0 := sorry
+
+theorem incomparable.witness :
+    ∃ x y : List Nat, x.length = y.length ∧ x.sum = y.sum ∧ x ≠ y := sorry
+
+/-- **Claim 6, completeness.** Every signature Construction 3's Sign builds
+(`Spec.Winternitz.sign`) for chains starting at 36 arbitrary 23-byte values is accepted by
+`verify` under the key Gen derives from the same chains (`publicLeaf`). -/
+theorem complete (pk : VerifyingKey) (m : Array U8 32#usize) (sig : Signature)
+    (starts : List (List UInt8))
+    (hstarts : starts.length = 36 ∧ ∀ s ∈ starts, s.length = 23)
+    (hpk : (octets pk).take 23 = publicLeaf ((octets pk).drop 23) 0 starts)
+    (hsig : sign ((octets pk).drop 23) 0 starts ((octets sig).take 25) (octets m) =
+      some ((octets sig).drop 25)) :
+    VerifyingKey.verify pk m sig = Result.ok (core.result.Result.Ok ()) := sorry
+
+theorem complete.witness :
+    ∃ (pk : VerifyingKey) (m : Array U8 32#usize) (sig : Signature) (starts : List (List UInt8)),
+      (starts.length = 36 ∧ ∀ s ∈ starts, s.length = 23) ∧
+      (octets pk).take 23 = publicLeaf ((octets pk).drop 23) 0 starts ∧
+      sign ((octets pk).drop 23) 0 starts ((octets sig).take 25) (octets m) =
+        some ((octets sig).drop 25) := sorry
+
+/-- What the verifier hashes, by purpose, at the lengths the Rust types fix: a chain step,
+a leaf, a node, a message. -/
+inductive HashInput where
+  | chain (p : Array U8 18#usize) (leaf : U32) (i k : U8) (x : Array U8 23#usize)
+  | leaf (p : Array U8 18#usize) (leaf : U32) (ends : Array (Array U8 23#usize) 36#usize)
+  | node (p : Array U8 18#usize) (level : U8) (index : U32) (left right : Array U8 23#usize)
+  | message (salt : Array U8 25#usize) (p : Array U8 18#usize) (leaf : U32) (m : Array U8 32#usize)
+
+/-- The bytes hashed for each purpose (eqs. (17)–(19)). -/
+def HashInput.bytes : HashInput → List UInt8
+  | .chain p l i k x => chainInput (octets p) l.val i.val k.val (octets x)
+  | .leaf p l ends => treeInput (octets p) 0 l.val (octetss ends).flatten
+  | .node p level index left right =>
+      treeInput (octets p) level.val index.val (octets left ++ octets right)
+  | .message salt p l m => messageInput (octets salt) (octets p) l.val (octets m)
+
+/-- **Claim 7, domain separation.** The hash is never asked the same question twice: two
+hash inputs with different purposes (a chain step, a leaf, a node, a message encoding) or
+different arguments are different byte strings. -/
+theorem hash_inputs_distinct (a b : HashInput) (h : a.bytes = b.bytes) : a = b := sorry
+
+theorem hash_inputs_distinct.witness : ∃ a b : HashInput, a.bytes = b.bytes := sorry
+
+end SolanaWinternitz

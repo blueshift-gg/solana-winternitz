@@ -1,0 +1,110 @@
+# Formal verification claims
+
+Status: **claims drafted, red-team review pending; nothing proven yet.** Grade: **none**.
+
+## solana-winternitz
+
+Source identity: this repository at `d79fd1bb03a4cd984de9b1e4a664b910ee366bdd` (crate
+version 0.4.0), built without the `sign` feature: the `no_std` verifier that goes on chain.
+Artifact class: **native** (Rust on sBPF), linked by Aeneas extraction
+(`Spec/Extracted/SolanaWinternitz/`).
+
+The scheme is target-sum Winternitz from DKKW25 (IACR ePrint 2025/055), Constructions 1–3
+and 6, over `Th(P, T, m) = Trunc₂₃(Keccak-256(P ‖ T ‖ m))`.
+
+### Threat model
+
+| Entry point | A wrong answer costs |
+|---|---|
+| `VerifyingKey::verify` | A forged signature accepted moves funds (Vector's Winternitz scheme). A valid one refused locks them. |
+| `primitives::leaf` | The same, through `solana-xmss`, which builds its verifier on it. |
+| `primitives::node` | The same, through `solana-xmss`'s Merkle path. |
+
+Nothing here holds a secret: the verifier is public, so timing is out of scope.
+
+### Findings
+
+Read against DKKW25 before any proof.
+
+- **F1 (note).** The message tweak writes the leaf index least significant first; chain
+  and tree tweaks write it most significant first. This follows the hash-sig reference
+  implementation and is documented at `encode`. The spec states it as written.
+- **F2 (note).** The message hash is `Keccak(ρ ‖ P ‖ 0x02 ‖ leaf ‖ m)`: the salt comes
+  first, so its role byte is not where the chain and tree role bytes are. The message
+  domain is separated from the others by input length (80 bytes against 48, 70 and 852),
+  not by the role byte. Claim 7 proves the separation.
+- **F3 (note).** `primitives::node` panics at level 0, which belongs to leaves
+  (documented). Its one caller, `solana-xmss`, uses levels 1 to 8.
+- **F4 (change made).** `encode` and `Chain::ends` used `iter_mut`, `zip` and
+  `Iterator::sum`, for which Aeneas has no model. They are now plain range loops, which
+  extract in full; `verify` went from 22,896 to 22,631 CU.
+
+### Callers
+
+| Caller | Meets the hypotheses |
+|---|---|
+| Vector `programs/vector/src/schemes/winternitz.rs` → `verify` | Claim 1 has none. |
+| `solana-xmss` `src/lib.rs` → `primitives::leaf` | Claim 2 has none. |
+| `solana-xmss` `src/lib.rs`, `src/hazmat.rs` → `primitives::node` | Levels `1..=8`, so claim 3a's `level ≠ 0` holds. |
+
+### Claims
+
+Stated in `Claims/SolanaWinternitz.lean`.
+
+1. **`verify_correct`.** For every key, message and signature, `VerifyingKey::verify`
+   returns, and returns `Ok` exactly when Construction 3's Ver accepts.
+2. **`leaf_correct`.** For every input, `primitives::leaf` returns the leaf Ver computes,
+   or `None` exactly when the salt misses the target sum.
+3. **`node_correct`, `node_level_zero`.** Above level 0 `primitives::node` returns
+   Construction 1's node; at level 0 it panics.
+4. **`encode_sound`.** An accepted codeword is 36 digits below 16 that sum to 388.
+5. **`incomparable`.** Two different codewords of equal length and sum each have a digit
+   strictly below the other's (Lemma 7).
+6. **`complete`.** `verify` accepts every signature Construction 3's Sign builds, under
+   the key Gen derives from the same chains.
+7. **`hash_inputs_distinct`.** Hash inputs with different purposes or different arguments
+   are different byte strings.
+
+Claims 1 to 3 are about the extracted Rust. Claims 4, 5 and 7 are about the construction
+it computes; claims 1 and 2 carry them to the code. Claim 6 is about both.
+
+### Out of scope
+
+- **Unforgeability.** DKKW25's security reduction is not mechanised. The claims say the
+  code computes the construction; that the construction is secure rests on the paper,
+  on Keccak, and on the parameter requirements (eqs. (13)–(16)), which the Rust test
+  `parameters_satisfy_dkkw25_requirements` checks and Lean does not.
+- **One-time use.** The verifier is stateless. Refusing a second signature under one key
+  is the caller's duty (Vector closes or migrates the account).
+- **Signing** (`sign` feature: key generation, salt search, key files) and the TypeScript
+  package.
+- **Byte wrappers** (`from_bytes`, `from_slice`, `ref_from_bytes`, `as_bytes`, …).
+  `ref_from_bytes` is an `unsafe` pointer cast that Aeneas does not translate; it is
+  excluded from the extraction.
+
+### Trusted base
+
+| Component | Lines | Why trusted |
+|---|---|---|
+| `Spec/Keccak.lean` | 114 | FIPS 202 transcription; constants computed by the standard's algorithms; pinned by OpenSSL vectors |
+| `Spec/Winternitz.lean` | 110 | DKKW25 transcription; pinned by the crate's vectors and an independent Python/OpenSSL computation |
+| `Spec/Bridge.lean` | 17 | Rust byte arrays as octet strings |
+| `Claims/SolanaWinternitz.lean` | 111 | the claims |
+| `Spec/Extracted/SolanaWinternitz/FunsExternal.lean` | 77 | models of six `core` functions and of `hashv` |
+| `src/hash.rs`, `src/syscalls.rs` | 33, 67 | `hashv` is modelled as Keccak-256: on chain an `unsafe` call to the `sol_keccak256` syscall, on the host the `sha3` crate |
+| Charon `9e193f0317dacc822cc864c1798b117c70dcf7df`, Aeneas `d86aa34c75fd036ac139eb6e65da1cacc5492d0f` | — | translate Rust to Lean; the extracted code is run on the crate's vectors |
+| rustc, LLVM sBPF backend, the SVM | — | compile and run what Aeneas read |
+| Lean 4 kernel, `propext`, `Quot.sound`, `Classical.choice` | — | check the proofs |
+
+### Current grade
+
+None. Failing for Bronze: proofs, CI run. Then Silver: external models checked against
+Rust on edge cases, `.so` differential.
+
+### What the claims do not say
+
+See Out of scope.
+
+### Approval
+
+Pending: red team.

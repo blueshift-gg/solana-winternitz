@@ -1,0 +1,68 @@
+name: fv
+on:
+  pull_request:
+  schedule:
+    - cron: "0 3 * * *"
+jobs:
+  fv:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: formal
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          submodules: recursive
+      - name: Sandbox for lake comparator and lake check
+        run: |
+          sudo apt-get install -y bubblewrap
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Lean
+        run: |
+          curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - uses: actions/cache@v4
+        with:
+          path: formal/.lake
+          key: lake-${{ hashFiles('formal/lean-toolchain', 'formal/lake-manifest.json') }}
+      - run: python3 fv_init.py .. --check
+      - run: lake exe cache get && lake build
+      - run: lake comparator
+        if: github.event_name != 'schedule'
+      - run: lake comparator --paranoid
+        if: github.event_name == 'schedule'
+      - run: lake build Claims && lake env lean --run fv_witness.lean
+      - run: lake env lean --run fv_axioms.lean
+      # Generated Spec/Extracted/*/{Funs,Types}.lean are exempt only while the extract job
+      # regenerates and diffs them (native repos get both together); without that job an
+      # edited extraction would change the proven object unreviewed.
+      - name: Trusted-side guard
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if git diff --name-only "origin/${{ github.base_ref }}...HEAD" -- \
+               Spec Spec.lean Claims Claims.lean comparator.json Cost.lean \
+               ':(exclude,glob)Spec/Extracted/*/Funs.lean' ':(exclude,glob)Spec/Extracted/*/Types.lean' \
+             | grep -q . ; then
+            gh pr view ${{ github.event.number }} --json labels -q '.labels[].name' | grep -qx claims-approved \
+              || { echo "trusted side changed without the claims-approved label"; exit 1; }
+          fi
+  extract:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/aeneas
+            ~/.opam
+          key: aeneas-d86aa34c75fd036ac139eb6e65da1cacc5492d0f
+      - run: bash formal/install-aeneas.sh d86aa34c75fd036ac139eb6e65da1cacc5492d0f ~/aeneas
+      - run: AENEAS=~/aeneas formal/extract.sh
+      - run: git diff --exit-code -- formal/Spec/Extracted

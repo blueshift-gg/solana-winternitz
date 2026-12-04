@@ -1,0 +1,25 @@
+{
+  "challenge_module": "Claims",
+  "solution_module": "Proofs",
+  "theorem_names": [
+    "SolanaWinternitz.verify_correct",
+    "SolanaWinternitz.leaf_correct",
+    "SolanaWinternitz.node_correct",
+    "SolanaWinternitz.node_correct.witness",
+    "SolanaWinternitz.node_level_zero",
+    "SolanaWinternitz.encode_sound",
+    "SolanaWinternitz.encode_sound.witness",
+    "SolanaWinternitz.incomparable",
+    "SolanaWinternitz.incomparable.witness",
+    "SolanaWinternitz.complete",
+    "SolanaWinternitz.complete.witness",
+    "SolanaWinternitz.hash_inputs_distinct",
+    "SolanaWinternitz.hash_inputs_distinct.witness"
+  ],
+  "permitted_axioms": [
+    "propext",
+    "Quot.sound",
+    "Classical.choice"
+  ],
+  "nowitness": {}
+}
