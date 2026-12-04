@@ -63,7 +63,7 @@ impl core::fmt::Display for SigningError {
             Self::InvalidLeaf => f.write_str("leaf index is outside this instance"),
             Self::Exhausted => f.write_str("every leaf is spent"),
             Self::SaltsExhausted => {
-                f.write_str("4096 salts missed the target sum; the leaf is spent")
+                f.write_str("2^25 salts missed the target sum; the leaf is spent")
             }
             Self::Random(error) => write!(f, "randomness unavailable: {error}"),
             Self::Unusable => {
@@ -75,9 +75,9 @@ impl core::fmt::Display for SigningError {
 }
 impl std::error::Error for SigningError {}
 
-// v2: version || height || P || next leaf BE || message flag || message ||
-// accepted salt || chain starts. The fixed header is 78 bytes.
-const VERSION: u8 = 2;
+// v3: version || height || P || next leaf BE || message flag || message ||
+// accepted salt || chain starts. The fixed header is 82 bytes.
+const VERSION: u8 = 3;
 const PARAMETER: usize = 2;
 const NEXT_LEAF: usize = PARAMETER + PARAMETER_LEN;
 const HAS_MESSAGE: usize = NEXT_LEAF + 4;
@@ -140,7 +140,7 @@ impl<K: OneTime> SigningKey<K> {
         Ok(signer)
     }
 
-    /// Open a v2 key file and hold its permanent sidecar lock.
+    /// Open a v3 key file and hold its permanent sidecar lock.
     pub fn open(path: impl AsRef<Path>) -> Result<Self, SigningError> {
         let () = Self::INSTANCE;
         let path = path.as_ref().to_path_buf();

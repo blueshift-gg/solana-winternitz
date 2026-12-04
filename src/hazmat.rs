@@ -21,7 +21,7 @@ use crate::{
 };
 
 /// `K` of Construction 3. Lemma 3 bounds failure by encoding error raised to `K`.
-pub const MAX_TRIALS: u32 = 4096;
+pub const MAX_TRIALS: u32 = 1 << 25;
 
 /// Raw Construction 3 operations behind a key file. These do not enforce one
 /// use per leaf; sign through [`SigningKey`]. Never reuse chain starts across keys.

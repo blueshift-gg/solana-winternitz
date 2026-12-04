@@ -6,15 +6,15 @@ export const CHAINS = 36;
 export const POSITIONS = 16;
 /** `n`, chain elements, leaves and nodes alike: eq. (15) at L = 2^8. */
 export const ELEMENT_LENGTH = 23;
-/** `ρ`: eq. (14) at L = 2^8, K = 2^12. */
-export const SALT_LENGTH = 21;
+/** `ρ`: eq. (14) at L = 2^8, K = 2^25. */
+export const SALT_LENGTH = 25;
 /** `P`: eq. (16). */
 export const PARAMETER_LEN = 18;
 export const ELEMENTS_LENGTH = CHAINS * ELEMENT_LENGTH;
-/** §8 target: 243 verifier chain steps; equal-sum vectors are incomparable (Lemma 7). */
-export const TARGET_SUM = 297;
+/** The largest sum reached in 2^20 expected salts: 152 verifier chain steps (§8 trades signing time for them). Equal-sum vectors are incomparable (Lemma 7). */
+export const TARGET_SUM = 388;
 /** `K` of Construction 3. Lemma 3 bounds failure by encoding error raised to `K`. */
-export const MAX_TRIALS = 4096;
+export const MAX_TRIALS = 1 << 25;
 export const ROLE_CHAIN = 0;
 export const ROLE_TREE = 1;
 export const ROLE_MESSAGE = 2;
@@ -123,7 +123,7 @@ export function sampleSalt(parameter: Uint8Array, leaf: number, message: Uint8Ar
     try { fill(salt); } catch (error) { throw signingError(error, 'Random'); }
     if (encode(salt, parameter, leaf, message)) return salt.slice();
   }
-  throw new SigningError('SaltsExhausted', '4096 salts missed the target sum; the leaf is spent');
+  throw new SigningError('SaltsExhausted', '2^25 salts missed the target sum; the leaf is spent');
 }
 
 /** Sample a raw key through bounded CSPRNG requests; wipe temporary secrets on every exit. */

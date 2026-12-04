@@ -3,7 +3,7 @@ name = "solana-winternitz"
 authors = ["L0STE"]
 description = "Post-quantum one-time signatures for Solana programs: DKKW25 target-sum Winternitz with Keccak-256, verified with the sol_keccak256 syscall"
 license = "MIT"
-version = "0.3.0"
+version = "0.4.0"
 edition = "2024"
 rust-version = "1.89"
 repository = "https://github.com/blueshift-gg/solana-winternitz"
@@ -41,4 +41,8 @@ default-members = ["."]
 [profile.release]
 lto = "fat"
 codegen-units = 1
+opt-level = 3
+
+# Tests search about 2^20 salts for each signature.
+[profile.dev]
 opt-level = 3

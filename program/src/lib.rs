@@ -47,7 +47,7 @@ fn create(account: &AccountInfo, data: &[u8]) -> ProgramResult {
     Ok(())
 }
 
-// [1][digest: 32][signature: 849]. A key verifies once, then is spent.
+// [1][digest: 32][signature: 853]. A key verifies once, then is spent.
 fn verify(account: &AccountInfo, data: &[u8]) -> ProgramResult {
     let (digest, signature) = data
         .split_first_chunk::<MESSAGE_LEN>()

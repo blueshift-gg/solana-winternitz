@@ -82,7 +82,7 @@ test('explicit randomness cannot mutate retries, reenter signing, or release the
 
 // The same verify-only known answers the Rust `verify_vectors` test checks.
 test('the shared vector file has every case', () => {
-  expect(vectors.cases.length).toBe(4);
+  expect(vectors.cases.length).toBe(5);
 });
 test.each(vectors.cases)('vector: $name', ({ message, signature, valid }) => {
   const key = VerifyingKey.fromBytes(fromHex(vectors.public_key));
@@ -93,24 +93,24 @@ test.each(vectors.cases)('vector: $name', ({ message, signature, valid }) => {
 
 // Deliberately non-random public inputs, matching the Rust fixture generator.
 function acceptedSalt(parameter: Uint8Array, leaf: number, message: Uint8Array): Uint8Array {
-  const input = new Uint8Array(76);
-  input.set(parameter, 21);
-  input[39] = 2;
-  new DataView(input.buffer).setUint32(40, leaf, true);
-  input.set(message, 44);
+  const input = new Uint8Array(80);
+  input.set(parameter, 25);
+  input[43] = 2;
+  new DataView(input.buffer).setUint32(44, leaf, true);
+  input.set(message, 48);
   for (let counter = 0; ; counter++) {
     new DataView(input.buffer).setUint32(0, counter, true);
     const hash = keccak_256(input);
     let sum = 0;
     for (const b of hash.subarray(0, 18)) sum += (b & 15) + (b >> 4);
-    if (sum === 297) return input.slice(0, 21);
+    if (sum === 388) return input.slice(0, 25);
   }
 }
 
 test('one-bit mutations at each fixture byte are rejected', () => {
   const record = readFileSync(new URL('../../../tests/winternitz.key', import.meta.url));
   const input = record.subarray(25, 57);
-  const pk = SecretKey.fromSecrets(record.subarray(78), record.subarray(2, 20)).verifyingKey();
+  const pk = SecretKey.fromSecrets(record.subarray(82), record.subarray(2, 20)).verifyingKey();
   const w = { signature: sampled.one_time_signature, message: hex(input), public_key: hex(pk.toBytes()) };
   for (let i = 0; i < SIGNATURE_LEN; i++) {
     const bad = fromHex(w.signature);
@@ -206,16 +206,16 @@ test('the key file written by the Rust crate opens here', () => {
 test('inputs are range-checked', () => {
   const p = new Uint8Array(PARAMETER_LEN);
   const m = new Uint8Array(MESSAGE_LEN);
-  const salt = new Uint8Array(21);
+  const salt = new Uint8Array(25);
   const key = SecretKey.fromSecrets(new Uint8Array(828), p);
   expectCode(() => key.signAtWithSalt(0, new Uint8Array(31), salt), 'InvalidLength');
   expectCode(() => key.signAtWithSalt(1, m, salt), 'InvalidEncoding');
   expectCode(() => key.signAtWithSalt(0, m, new Uint8Array(20)), 'InvalidLength');
-  expectCode(() => (VerifyingKey.fromBytes(new Uint8Array(41))).verify(new Uint8Array(33), Signature.fromBytes(new Uint8Array(849))), 'InvalidLength');
+  expectCode(() => (VerifyingKey.fromBytes(new Uint8Array(41))).verify(new Uint8Array(33), Signature.fromBytes(new Uint8Array(853))), 'InvalidLength');
   expectCode(() => SecretKey.fromSecrets(new Uint8Array(32), p), 'InvalidLength');
   expectCode(() => SecretKey.fromSecrets(new Uint8Array(2 * 828), p), 'InvalidLength');
   expectCode(() => SecretKey.fromSecrets(new Uint8Array(828), new Uint8Array(17)), 'InvalidLength');
-  expectCode(() => Signature.fromBytes(new Uint8Array(848)), 'InvalidLength');
+  expectCode(() => Signature.fromBytes(new Uint8Array(852)), 'InvalidLength');
   expectCode(() => VerifyingKey.fromBytes(new Uint8Array(40)), 'InvalidLength');
 });
 

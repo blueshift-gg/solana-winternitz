@@ -162,7 +162,7 @@ impl VerifyingKey {
     }
 }
 
-/// A one-time signature, 849 bytes.
+/// A one-time signature, 853 bytes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(transparent)]
 pub struct Signature(pub(crate) [u8; SIGNATURE_LEN]);

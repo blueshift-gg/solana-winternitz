@@ -166,7 +166,7 @@ fn layer_size(v: usize, w: usize, d: usize) -> BigUint {
     plus - minus
 }
 
-/// Parameter Requirements 2 and 3, eqs. (13)–(16), with L = 256 and K = 4096.
+/// Parameter Requirements 2 and 3, eqs. (13)–(16), with L = 256 and K = 2^25.
 /// The parameters are sized for `solana-xmss`'s 256 leaves; one leaf needs less.
 #[test]
 fn parameters_satisfy_dkkw25_requirements() {
@@ -192,22 +192,22 @@ fn parameters_satisfy_dkkw25_requirements() {
     assert!((8 * PARAMETER_LEN) as f64 >= (kc + log5 + 3.0).max(2.0 * (kq + log5 + 2.0) + 5.0));
     // b-wagn/hashsig-parameters@95a80bc lower_bounds.py, same inputs, rounded
     // up to bytes as hash-sig's instantiations do.
-    const { assert!(8 * ELEMENT_LEN >= 183 && 8 * PARAMETER_LEN >= 142 && 8 * SALT_LEN >= 168) };
-    const { assert!(ELEMENT_LEN == 23 && PARAMETER_LEN == 18 && SALT_LEN == 21) };
+    const { assert!(8 * ELEMENT_LEN >= 183 && 8 * PARAMETER_LEN >= 142 && 8 * SALT_LEN >= 194) };
+    const { assert!(ELEMENT_LEN == 23 && PARAMETER_LEN == 18 && SALT_LEN == 25) };
     assert!(CHAINS * usize::from(w as u8) >= 138);
 
-    // §8 target and Lemma 7's coefficient give verifier work and acceptance rate.
-    assert_eq!(
-        usize::from(TARGET_SUM),
-        (1.1f64 * 36.0 * 15.0 / 2.0).ceil() as usize
-    );
+    // The target is the largest sum whose expected salt count (Lemma 7's
+    // coefficient) stays within 2^20, and K leaves 32 times that many tries.
     let steps = CHAINS * usize::from(POSITIONS - 1) - usize::from(TARGET_SUM);
-    assert_eq!(steps, 243);
-    let size = layer_size(CHAINS, POSITIONS.into(), steps);
-    let trials = BigUint::from(POSITIONS).pow(CHAINS as u32) / size;
-    assert!(trials >= BigUint::from(96u32) && trials <= BigUint::from(128u32));
+    assert_eq!(steps, 152);
+    let trials = |steps| {
+        BigUint::from(POSITIONS).pow(CHAINS as u32) / layer_size(CHAINS, POSITIONS.into(), steps)
+    };
+    assert!(trials(steps) <= BigUint::from(1u32 << 20));
+    assert!(trials(steps - 1) > BigUint::from(1u32 << 20));
+    assert!(trials(steps) * 32u32 <= BigUint::from(hazmat::MAX_TRIALS));
     assert_eq!(PUBLIC_KEY_LEN, 41);
-    assert_eq!(SIGNATURE_LEN, 849);
+    assert_eq!(SIGNATURE_LEN, 853);
 }
 
 /// Keccak known answers also check concatenation of hash-input slices.
@@ -380,7 +380,7 @@ fn signer_owns_leaf_allocation() {
     let mut last = record.clone();
     last[NEXT_LEAF..NEXT_LEAF + 4].copy_from_slice(&(LEAVES - 1).to_be_bytes());
     let accepted = salt(&last[2..20], LEAVES - 2, &last[25..57].try_into().unwrap());
-    last[57..78].copy_from_slice(&accepted);
+    last[57..82].copy_from_slice(&accepted);
     std::fs::write(&path, &last).unwrap();
     let mut signer = Tree::open(&path).unwrap();
     assert_eq!(signer.remaining(), 1);
@@ -516,7 +516,7 @@ fn sdk_encoding_contract() {
         key.verify(&[0; MESSAGE_LEN], &signature),
         Err(Error::InvalidSignature)
     );
-    assert_eq!(Signature::from_slice(&[0; 848]), Err(Error::InvalidLength));
+    assert_eq!(Signature::from_slice(&[0; 852]), Err(Error::InvalidLength));
 }
 
 /// Verify-only known answers, checked byte for byte by the Rust and
@@ -537,7 +537,7 @@ fn verify_vectors() {
         };
         assert_eq!(pk.verify(&m, &sig), expected, "{name}");
     }
-    assert_eq!(cases.len(), 4);
+    assert_eq!(cases.len(), 5);
 }
 
 /// Regenerate `tests/vectors.json`.
@@ -547,15 +547,23 @@ fn regenerate_verify_vectors() {
     fn case(name: &str, m: &[u8; MESSAGE_LEN], sig: &[u8], valid: bool) -> Value {
         serde_json::json!({ "name": name, "message": to_hex(m), "signature": to_hex(sig), "valid": valid })
     }
-    /// A salt whose digest misses the target sum, so encoding refuses it.
-    fn bad_salt(parameter: &[u8], leaf: u32, m: &[u8; MESSAGE_LEN]) -> [u8; SALT_LEN] {
+    /// A salt whose digest digits sum below the target, or above it: encoding refuses both.
+    fn bad_salt(parameter: &[u8], m: &[u8; MESSAGE_LEN], above: bool) -> [u8; SALT_LEN] {
         (0u32..)
             .find_map(|counter| {
                 let mut salt = [0xa5; SALT_LEN];
                 salt[..4].copy_from_slice(&counter.to_le_bytes());
-                primitives::encode(&salt, parameter, leaf, m)
-                    .is_none()
-                    .then_some(salt)
+                // Leaf 0's message tweak.
+                let sum: u16 = crate::hash::hashv(&[&salt, parameter, &[2, 0, 0, 0, 0], m])[..18]
+                    .iter()
+                    .map(|b| u16::from(b & 15) + u16::from(b >> 4))
+                    .sum();
+                (if above {
+                    sum > primitives::TARGET_SUM
+                } else {
+                    sum < primitives::TARGET_SUM
+                })
+                .then_some(salt)
             })
             .unwrap()
     }
@@ -566,21 +574,38 @@ fn regenerate_verify_vectors() {
     let sig = sign(&once, 0, &m).0;
     let mut other = m;
     other[31] ^= 1;
-    let mut bad_sum = sig;
-    bad_sum[..SALT_LEN].copy_from_slice(&bad_salt(once_pk.parameter(), 0, &m));
+    // Each refused salt is signed for its own codeword from the secret chain starts, so
+    // that only the target-sum check refuses it.
+    let off_target = |above: bool| {
+        let salt = bad_salt(once_pk.parameter(), &m, above);
+        let digest = crate::hash::hashv(&[&salt, once_pk.parameter(), &[2, 0, 0, 0, 0], &m]);
+        let mut chain = primitives::Chain::new(once_pk.parameter(), 0);
+        let mut forged = sig;
+        forged[..SALT_LEN].copy_from_slice(&salt);
+        for i in 0..primitives::CHAINS {
+            let start: [u8; ELEMENT_LEN] =
+                core::array::from_fn(|j| ((i * ELEMENT_LEN + j) % 251) as u8 ^ 7);
+            let digit = digest[i / 2] >> (4 * (i % 2)) & 0x0f;
+            forged[SALT_LEN + i * ELEMENT_LEN..][..ELEMENT_LEN]
+                .copy_from_slice(&chain.walk(i as u8, 0, digit, &start));
+        }
+        forged
+    };
+    let (bad_sum, over_sum) = (off_target(false), off_target(true));
     let mut element = sig;
     element[SALT_LEN + 5 * ELEMENT_LEN] ^= 0x80;
     let cases = std::vec![
         case("valid", &m, &sig, true),
         case("other message", &other, &sig, false),
         case("salt misses the target sum", &m, &bad_sum, false),
+        case("salt overshoots the target sum", &m, &over_sum, false),
         case("chain element flipped", &m, &element, false),
     ];
 
     std::fs::write(
         "tests/vectors.json",
         serde_json::to_string_pretty(&serde_json::json!({
-            "test_inputs": "Public test data only: chain-start byte i = (i mod 251) xor 7; P = 18 bytes of 0x57; salt = first accepted counter LE32 padded to 21 bytes. Every invalid case must fail verification.",
+            "test_inputs": "Public test data only: chain-start byte i = (i mod 251) xor 7; P = 18 bytes of 0x57; salt = first accepted counter LE32 padded to 25 bytes. The two target-sum cases are signed for their own codewords, so only the sum check refuses them. Every invalid case must fail verification.",
             "public_key": to_hex(&once_pk.0),
             "cases": cases,
         }))
