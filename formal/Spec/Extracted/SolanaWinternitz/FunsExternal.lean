@@ -9,7 +9,8 @@ open Aeneas Aeneas.Std Result ControlFlow Error
 namespace solana_winternitz
 
 /-- `PartialEq<[U]> for [T; N]` (core/src/array/equality.rs): equal lengths and equal
-elements, compared in order. -/
+elements, compared in order. Rust stops at the first difference; this model compares
+every pair, which differs only if an element's `eq` can panic (`u8`'s cannot). -/
 @[rust_fun "core::array::equality::{core::cmp::PartialEq<[@T; @N], [@U]>}::eq"]
 def Array.Insts.CoreCmpPartialEqSlice.eq
   {T : Type _} {U : Type _} {N : Std.Usize} (cmpPartialEqInst :

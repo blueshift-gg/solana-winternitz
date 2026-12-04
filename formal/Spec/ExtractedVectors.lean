@@ -45,4 +45,10 @@ def nodeR := arr 23#usize (validSignature.take 23)
   | .vis (.fail .assertionFailure) _ => true
   | _ => false
 
+-- `leaf` at a non-zero index (see `Spec/Vectors/Winternitz.lean`).
+#guard (primitives.leaf nodeP 0x01020304#u32
+    (arr 25#usize ([0xff, 0xb6, 0, 0] ++ List.replicate 21 0))
+    (arr 828#usize (validSignature.drop 25)) (arr 32#usize validMessage)).reducesTo
+  (some (arr 23#usize (hex "f98db2652f8eb726e61326e7133ffe944696cf3eeebd94")))
+
 end Spec.ExtractedVectors

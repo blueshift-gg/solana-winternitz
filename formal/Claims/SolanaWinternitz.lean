@@ -44,7 +44,7 @@ theorem node_level_zero (p : Array U8 18#usize) (index : U32) (left right : Arra
     primitives.node p 0#u8 index left right = Result.fail Aeneas.Std.Error.assertionFailure := sorry
 
 /-- **Claim 4, codewords.** Whatever `encode` accepts is 36 digits below 16 that sum to
-the target, 388 — so a verifier walks exactly `36·15 − 388 = 152` chain steps. -/
+the target, 388. -/
 theorem encode_sound (salt p : List UInt8) (leaf : Nat) (m : List UInt8) (x : List Nat)
     (hx : encode salt p leaf m = some x) :
     x.length = 36 ∧ x.sum = 388 ∧ ∀ d ∈ x, d ≤ 15 := sorry
@@ -53,15 +53,19 @@ theorem encode_sound.witness :
     ∃ (salt p : List UInt8) (leaf : Nat) (m : List UInt8) (x : List Nat),
       encode salt p leaf m = some x := sorry
 
-/-- **Claim 5, incomparability (Lemma 7).** Two different codewords of the same length and
-sum each have a digit strictly below the other's. A signature for `x` therefore never
-reveals every chain element a signature for `y` needs: some chain would have to be walked
-backwards. With claim 4 this holds for any two different accepted codewords. -/
-theorem incomparable (x y : List Nat) (hlen : x.length = y.length) (hsum : x.sum = y.sum)
-    (hne : x ≠ y) : ∃ i, i < x.length ∧ x.getD i 0 < y.getD i 0 := sorry
+/-- **Claim 5, incomparability (Definition 9).** Two different accepted codewords each
+have a digit strictly below the other's. A signature for `x` therefore never reveals every
+chain element a signature for `y` needs: some chain would have to be walked backwards.
+(Lemma 7's error bound is not claimed.) -/
+theorem incomparable (salt p : List UInt8) (leaf : Nat) (m : List UInt8)
+    (salt' p' : List UInt8) (leaf' : Nat) (m' : List UInt8) (x y : List Nat)
+    (hx : encode salt p leaf m = some x) (hy : encode salt' p' leaf' m' = some y) (hne : x ≠ y) :
+    (∃ i, i < 36 ∧ x.getD i 0 < y.getD i 0) ∧ (∃ i, i < 36 ∧ y.getD i 0 < x.getD i 0) := sorry
 
 theorem incomparable.witness :
-    ∃ x y : List Nat, x.length = y.length ∧ x.sum = y.sum ∧ x ≠ y := sorry
+    ∃ (salt p : List UInt8) (leaf : Nat) (m : List UInt8)
+      (salt' p' : List UInt8) (leaf' : Nat) (m' : List UInt8) (x y : List Nat),
+      encode salt p leaf m = some x ∧ encode salt' p' leaf' m' = some y ∧ x ≠ y := sorry
 
 /-- **Claim 6, completeness.** Every signature Construction 3's Sign builds
 (`Spec.Winternitz.sign`) for chains starting at 36 arbitrary 23-byte values is accepted by
@@ -81,25 +85,10 @@ theorem complete.witness :
       sign ((octets pk).drop 23) 0 starts ((octets sig).take 25) (octets m) =
         some ((octets sig).drop 25) := sorry
 
-/-- What the verifier hashes, by purpose, at the lengths the Rust types fix: a chain step,
-a leaf, a node, a message. -/
-inductive HashInput where
-  | chain (p : Array U8 18#usize) (leaf : U32) (i k : U8) (x : Array U8 23#usize)
-  | leaf (p : Array U8 18#usize) (leaf : U32) (ends : Array (Array U8 23#usize) 36#usize)
-  | node (p : Array U8 18#usize) (level : U8) (index : U32) (left right : Array U8 23#usize)
-  | message (salt : Array U8 25#usize) (p : Array U8 18#usize) (leaf : U32) (m : Array U8 32#usize)
-
-/-- The bytes hashed for each purpose (eqs. (17)–(19)). -/
-def HashInput.bytes : HashInput → List UInt8
-  | .chain p l i k x => chainInput (octets p) l.val i.val k.val (octets x)
-  | .leaf p l ends => treeInput (octets p) 0 l.val (octetss ends).flatten
-  | .node p level index left right =>
-      treeInput (octets p) level.val index.val (octets left ++ octets right)
-  | .message salt p l m => messageInput (octets salt) (octets p) l.val (octets m)
-
-/-- **Claim 7, domain separation.** The hash is never asked the same question twice: two
-hash inputs with different purposes (a chain step, a leaf, a node, a message encoding) or
-different arguments are different byte strings. -/
+/-- **Claim 7, domain separation.** The encoding of hash inputs is injective at the lengths
+the Rust types fix: two inputs (`Spec.Bridge.HashInput`) with different purposes (a chain
+step, a leaf, a node, a message encoding) or different arguments are different byte
+strings. -/
 theorem hash_inputs_distinct (a b : HashInput) (h : a.bytes = b.bytes) : a = b := sorry
 
 theorem hash_inputs_distinct.witness : ∃ a b : HashInput, a.bytes = b.bytes := sorry

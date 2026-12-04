@@ -34,6 +34,32 @@ example : walk p 0 0 15 0 (element (validSignature.drop saltLen) 0) =
 example : node p 3 0x01020304 (publicKey.take 23) (validSignature.take 23) =
     hex "af424920771ed0d21b3edb45afc8afd2bd66337e166263" := by decide +kernel
 
+/-! A non-zero leaf index, `0x01020304`, tells the message tweak's little-endian index from
+the chain and tree tweaks' big-endian one (at leaf 0 they coincide). The salt is the first
+accepted counter at that leaf, found with the crate's `encode`; the elements are the valid
+signature's, as arbitrary chain values. Expected values from the Python/OpenSSL script. -/
+
+def leafSalt : List UInt8 := [0xff, 0xb6, 0, 0] ++ List.replicate 21 0
+def els : List UInt8 := validSignature.drop saltLen
+
+example : encode leafSalt p 0x01020304 validMessage =
+    some [12, 7, 10, 11, 5, 14, 8, 8, 13, 6, 13, 15, 14, 12, 12, 14, 14, 13, 11, 10, 15, 9, 15,
+      13, 13, 11, 5, 15, 8, 14, 7, 0, 8, 15, 7, 11] := by decide +kernel
+example : walk p 0x01020304 5 14 1 (element els 5) =
+    hex "2336738c2d10a8dcf4c1179f171adef37b63db1bb2dca7" := by decide +kernel
+#guard leaf p 0x01020304 leafSalt els validMessage ==
+  some (hex "f98db2652f8eb726e61326e7133ffe944696cf3eeebd94")
+
+/-! The signer side (Gen and Sign) on the vector's documented chain starts, byte `i` of
+the 828 being `(i mod 251) xor 7`: it derives the vector's key and signature. -/
+
+def chainStarts : List (List UInt8) :=
+  (List.range chains).map fun c =>
+    (List.range elementLen).map fun j => UInt8.ofNat (((elementLen * c + j) % 251) ^^^ 7)
+
+#guard publicLeaf p 0 chainStarts == publicKey.take elementLen
+#guard sign p 0 chainStarts (validSignature.take saltLen) validMessage == some els
+
 #guard verify publicKey validMessage validSignature
 #guard !verify publicKey otherMessage otherSignature
 #guard !verify publicKey missedSumMessage missedSumSignature

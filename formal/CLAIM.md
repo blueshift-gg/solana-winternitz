@@ -1,6 +1,6 @@
 # Formal verification claims
 
-Status: **claims drafted, red-team review pending; nothing proven yet.** Grade: **none**.
+Status: **claims reviewed (red team round 1), proofs in progress.** Grade: **none**.
 
 ## solana-winternitz
 
@@ -58,12 +58,12 @@ Stated in `Claims/SolanaWinternitz.lean`.
 3. **`node_correct`, `node_level_zero`.** Above level 0 `primitives::node` returns
    Construction 1's node; at level 0 it panics.
 4. **`encode_sound`.** An accepted codeword is 36 digits below 16 that sum to 388.
-5. **`incomparable`.** Two different codewords of equal length and sum each have a digit
-   strictly below the other's (Lemma 7).
+5. **`incomparable`.** Two different accepted codewords each have a digit strictly below
+   the other's (Definition 9).
 6. **`complete`.** `verify` accepts every signature Construction 3's Sign builds, under
    the key Gen derives from the same chains.
-7. **`hash_inputs_distinct`.** Hash inputs with different purposes or different arguments
-   are different byte strings.
+7. **`hash_inputs_distinct`.** The encoding of hash inputs is injective: different
+   purposes or different arguments give different byte strings.
 
 Claims 1 to 3 are about the extracted Rust. Claims 4, 5 and 7 are about the construction
 it computes; claims 1 and 2 carry them to the code. Claim 6 is about both.
@@ -88,10 +88,13 @@ it computes; claims 1 and 2 carry them to the code. Claim 6 is about both.
 |---|---|---|
 | `Spec/Keccak.lean` | 114 | FIPS 202 transcription; constants computed by the standard's algorithms; pinned by OpenSSL vectors |
 | `Spec/Winternitz.lean` | 110 | DKKW25 transcription; pinned by the crate's vectors and an independent Python/OpenSSL computation |
-| `Spec/Bridge.lean` | 17 | Rust byte arrays as octet strings |
-| `Claims/SolanaWinternitz.lean` | 111 | the claims |
+| `Spec/Bridge.lean` | 37 | Rust byte arrays as octet strings; the hash inputs of claim 7 |
+| `Claims/SolanaWinternitz.lean` | 107 | the claims |
 | `Spec/Extracted/SolanaWinternitz/FunsExternal.lean` | 77 | models of six `core` functions and of `hashv` |
 | `src/hash.rs`, `src/syscalls.rs` | 33, 67 | `hashv` is modelled as Keccak-256: on chain an `unsafe` call to the `sol_keccak256` syscall, on the host the `sha3` crate |
+| `ref_from_bytes` (`src/lib.rs`, the `fixed_bytes!` macro) | 5 | `unsafe` cast from `&[u8; N]` to the `repr(transparent)` wrapper; excluded from extraction, no Miri or Kani harness. The on-chain example program reaches `verify` through it |
+| Aeneas's Lean models of `core` (`copy_from_slice`, `to_le_bytes`, `to_be_bytes`, slice-to-array `try_from`, `Range::next`, indexing) | — | part of the Aeneas library at the pinned commit |
+| Lean compiler and interpreter | — | run the `#guard` vector checks (whole verifications); the kernel checks the pieces |
 | Charon `9e193f0317dacc822cc864c1798b117c70dcf7df`, Aeneas `d86aa34c75fd036ac139eb6e65da1cacc5492d0f` | — | translate Rust to Lean; the extracted code is run on the crate's vectors |
 | rustc, LLVM sBPF backend, the SVM | — | compile and run what Aeneas read |
 | Lean 4 kernel, `propext`, `Quot.sound`, `Classical.choice` | — | check the proofs |
@@ -103,8 +106,23 @@ Rust on edge cases, `.so` differential.
 
 ### What the claims do not say
 
-See Out of scope.
+Besides Out of scope:
+
+- **From transaction bytes to `verify`.** The byte wrappers (`from_slice`, `from_bytes`,
+  `ref_from_bytes`) have no claim. The safe ones are extracted; `ref_from_bytes` is
+  `unsafe` and trusted (above).
+- **The on-chain hash.** `hashv` on sBPF is trusted to be Keccak-256. CI runs the example
+  program end to end on the v3 build only; the v0 build's dynamic syscall binding is built
+  but not run. There is no `.so` differential yet.
+- **The source identity** is written by hand and nothing compares it with what consumers
+  build: Vector and `solana-xmss` use a path override until 0.4.0 is published.
+- **The trusted-side CI guard** covers `Spec/`, `Claims/` and `comparator.json`, not
+  `extract.sh`, the lakefile, the toolchain pins or the workflow.
+- **A whole verification** in the spec is checked compiled (`#guard`), not by the kernel:
+  154 Keccak calls take the kernel over 15 minutes.
 
 ### Approval
 
-Pending: red team.
+Red team round 1 (`REDTEAM.md`): claims 1, 2, 3a, 3b, 4 and 6 approved as stated. Claims 5
+and 7 were revised afterwards (5 restated over `encode` results, 7's definitions moved to
+`Spec/Bridge.lean`) and await round 2. Leo: not yet.
