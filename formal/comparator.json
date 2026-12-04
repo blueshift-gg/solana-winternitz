@@ -14,7 +14,8 @@
     "SolanaWinternitz.complete",
     "SolanaWinternitz.complete.witness",
     "SolanaWinternitz.hash_inputs_distinct",
-    "SolanaWinternitz.hash_inputs_distinct.witness"
+    "SolanaWinternitz.hash_inputs_distinct.witness",
+    "SolanaWinternitz.hash_inputs_are_hashed"
   ],
   "permitted_axioms": [
     "propext",

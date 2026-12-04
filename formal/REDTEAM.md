@@ -250,3 +250,282 @@ sync. Not reviewed this round.
 Fix R1-1 (blocks the gates), add the vectors of R1-2 and R1-3 (each is one line and pins
 the spec before proofs are built on it), and decide R1-4 (claim the safe wrappers, add a
 trusted-base line or a harness for `ref_from_bytes`). The rest can ride with the proofs.
+
+## Round 2: revised claims, proofs, mutation
+
+- Date: 2026-12-04
+- Target: `c33666c` ("formal: prove the seven verifier claims"), clean tree at the start.
+  During the round the author committed `e5507da` ("split the verify lemmas from the
+  primitives lemmas"): `Proofs/` only, trusted side and `src/` byte-identical
+  (`git diff --quiet c33666c e5507da -- formal/Spec formal/Claims formal/comparator.json src`).
+  The gates were rerun on `e5507da`; the mutation runs are against `c33666c` (lemma line
+  numbers below refer to it).
+- `src/`, `program/`, `tests/`, `Cargo.toml`, `Cargo.lock` are identical to `d79fd1b`, the
+  source identity `CLAIM.md` names.
+- Paper: `dkkw25.txt` read again for Definition 9, Construction 6, §7.1–7.2.2.
+- Nothing in the repo was edited except this file. Every build, mutant and probe ran in
+  copy-on-write clones under the session scratch directory; no `lake build` ran in the repo.
+- Disclosure: while restarting my own scratch runs I ran `pkill -f "lake build"`. If the
+  author had a `lake build` running at 19:49 CET it was killed too; rerun it.
+
+### Verdict per claim
+
+| # | Claim | Verdict |
+|---|---|---|
+| 1 | `verify_correct` | **Approve.** Proven; statement identical to `Claims/`. |
+| 2 | `leaf_correct` | **Approve.** Proven. |
+| 3a | `node_correct` (+ `.witness`) | **Approve.** Proven. |
+| 3b | `node_level_zero` | **Approve.** Proven; the only thing that kills "drop the `assert!`" (R12). |
+| 4 | `encode_sound` (+ `.witness`) | **Approve.** Proven; witness is the vector's codeword, by the kernel. |
+| 5 | `incomparable` (+ `.witness`), revised | **Approve.** It is Definition 9 with `C` = the image of `encode`: both directions, indices below 36. The witness is two different accepted codewords (leaf 0 and leaf `0x01020304`), each checked by the kernel. |
+| 6 | `complete` (+ `.witness`) | **Approve.** R1-3 is closed: `sign` and `publicLeaf` now reproduce the vector's key and signature (`#guard`), and my independent oracle agrees. |
+| 7 | `hash_inputs_distinct` (+ `.witness`), revised | **Approve the statement**; it does not yet mean what its name and CLAIM F2 say (R2-1): nothing ties `HashInput.bytes` to what the spec hashes. R1-1 is closed. |
+
+No proof weakens a statement and no claim was rejected. One new confirmed finding on the
+trusted side (R2-1); the rest are survivors in declared-trusted code, test gaps the proofs
+cover, and stale text.
+
+### Lane 1: gates
+
+| Gate | Outcome |
+|---|---|
+| Build freshness | `lake build Spec Proofs Claims` in a clone of the repo's `.lake`: "Build completed successfully (3639 jobs)" in 5 s, nothing rebuilt, so the repo's `.olean`s match its sources at `c33666c`. On `e5507da`: 3641 jobs, green. |
+| `lake comparator`, `--paranoid`, `lake check` | **Blocked**: "sandboxes the code it checks with `bwrap`, which needs Linux namespaces" (run in the scratch clone). `fv.yml` has never run (the branch is local). So no comparator verdict exists for this tree yet. |
+| Comparator stand-in (mine, `cmp.lean`) | Green on `c33666c` and `e5507da`. For all 13 `theorem_names`: the type in `Proofs` is `==` the type in `Claims`, it is a `theorem`, its axioms are within `propext`, `Quot.sound`, `Classical.choice` (`encode_sound`, its witness and `incomparable.witness` use only the first two), and every constant a statement reaches (up to 1361 per claim, 127 from `Spec`) comes from the same non-`Proofs` module with the same type and value on both sides. It does not replay proofs in an independent kernel as comparator does. |
+| `fv_witness` | Green: "every hypothesised claim in comparator.json has a matching witness". |
+| `fv_axioms` | Green: "804 declarations under [Spec, Proofs] use only [propext, Quot.sound, Classical.choice]". |
+| `fv_init.py .. --check` | "in sync" (both commits). |
+| Aeneas regeneration and diff | Green: `extract.sh` with Aeneas `d86aa34c` into a scratch destination; `Funs.lean` and `Types.lean` identical to the repo's. |
+| Escape hatches | None: no `sorry`, `axiom`, `native_decide`, `implemented_by`, `opaque`, `unsafe`, `partial`, `extern` under `Spec/` or `Proofs/`; no lakefile flags. `set_option` only in generated `Types.lean` (linters, heartbeats) and one linter option in `Lemmas.lean`. |
+| Trusted-side guard | Path filter exercised in a throwaway clone: edits to `Spec/Winternitz.lean`, `FunsExternal.lean`, `Claims/…`, `comparator.json` are listed; edits to `Funs.lean`, `extract.sh`, `lakefile.toml`, `lake-manifest.json`, `lean-toolchain`, `fv_axioms.lean`, `fv_witness.lean`, `fv.yml` are not (R1-7, disclosed). The label check itself needs a pull request: not run. |
+| `cargo test --lib --features sign --locked` | Green: 14 passed, 2 ignored. |
+| sBPF | `cargo build-sbf` 4.2.0 (platform-tools v1.56), v0 and v3 built in scratch; see lane 5. |
+
+### Lane 2: claims
+
+- **Claim 5.** Compared with Definition 9 (paper l. 839–846): "for every distinct codewords
+  x, x′ ∈ C: (∃i: xᵢ < x′ᵢ) ∧ (∃i′: x′ᵢ′ < xᵢ′)". The statement quantifies over two
+  arbitrary `encode` results (any salt, `P`, leaf, message on either side), which is every
+  pair of codewords the verifier can accept. Hypothesis `hne` is necessary. Dropping it,
+  or tightening `i < 36` to `i < 35`, breaks the proof (H3, H9).
+- **Claim 7.** True and proven: purposes are separated by length (48, 852, 70, 80), fields
+  within a purpose by fixed widths. It also holds for `HashInput.node` at level 0, so the
+  separation does not lean on claim 3b. The paper's tweaks share one length and differ in
+  the first byte; here the tweaks are 7, 6 and 5 bytes and the salt precedes `P` in the
+  message input, so whole-input injectivity is the right property to state. The gap is
+  R2-1.
+- **Unconditional invariant**: claim 1, no hypotheses, every `[u8; 41] × [u8; 32] × [u8; 853]`.
+- **Hypotheses**: only `level ≠ 0` (3a; `solana-xmss` at `deb5d5a` calls `node` from
+  `src/lib.rs:69,71` and `src/hazmat.rs:79` with levels `1..=HEIGHT`; 3b covers the
+  excluded input) and claim 6's honest-signer hypotheses. Each one is load-bearing:
+  replacing it by `True` breaks the proof (H1, H2, H8).
+- **Statement mutants** (proof file copied to scratch, statement changed, `lake env lean`):
+  all fail. H1 `level ≠ 0` dropped; H2 `s.length = 23` dropped; H3 `x ≠ y` dropped;
+  H4 `d ≤ 14`; H5 `sum = 387`; H6 `Ok`/`Err` swapped; H7 `panic` for `assertionFailure`;
+  H8 `hpk` dropped; H9 `i < 35`. Control (unmutated) passes.
+- `permitted_axioms`: the standard three. Spec kernel-evaluable; no escape hatches.
+
+### Lane 3: link and coverage
+
+- Extraction reproduced (lane 1). Extracted and unclaimed: the `fixed_bytes!` wrappers for
+  both types (`from_bytes`, `from_slice`, `try_from`, `as_bytes`, `as_ref`, `to_bytes`,
+  `into_bytes`, `From`) and the derives. No coverage gate lists them (Silver item; R2-2).
+- New vectors recomputed with an oracle I wrote for this round (pure-Python Keccak-f,
+  checked on three known digests, plus the construction; shares no code with Rust or
+  Lean): all four `tests/vectors.json` cases, the valid codeword, chain 17, the node at
+  `(3, 0x01020304)`, and the R1-2/R1-3 additions (`encode`, chain 5 and `leaf` at leaf
+  `0x01020304` = `f98db265…bd94`; `publicLeaf` = the key; `sign` = the signature). All
+  agree with `Spec/Vectors/Winternitz.lean`.
+- Shipped Rust (host) against the oracle on 60 points: `primitives::leaf` accepted and
+  missed at leaves `0, 1, 0xff, 0x100, 0x01020304, 0x80000000, 0xffffffff` for
+  `P` = `0x00…`, `0xff…`, `0x57…`; `primitives::node` at `(1,0)`, `(1,2³²−1)`, `(255,0)`,
+  `(255,2³²−1)`, `(8,0x80000001)`, `(2,0x10000)`. 60 agree, 0 differ.
+- Extracted Lean and spec on 11 of those points (`#guard`, scratch file against the
+  repo's `.olean`s): leaves `0x100`, `0x80000000`, `0xffffffff`, two misses, four nodes at
+  level 255. All pass.
+- External models: unchanged since round 1 except the `eq` docstring (R1-5). Model
+  mutants X01–X04 are each killed by a proof and by `Spec.ExtractedVectors`.
+- `Spec/Vectors.lean` says "Generated from `tests/vectors.json`"; no generator is in the
+  repo and nothing diffs the two. They agree today (round 1, and the four cases verify
+  under both).
+
+### Lane 4: bug-class walk
+
+| # | Class | Applies | Caught by / status |
+|---|---|---|---|
+| 1 | Missed carry | No. | — |
+| 2 | Hand-rolled overflow check | No. | — |
+| 3 | Lazy reduction overflow | No. | — |
+| 4 | Non-canonical output | No. | — |
+| 5 | Rounding direction | No (`i / 2`, `i % 2` inside claims 1–2). | — |
+| 6 | `cfg` fast path forks proven code | Yes: `hashv` host / solana, syscall static / dynamic. | Trusted base. Host mutant R26 survives Lean by design. Open: R1-8. |
+| 7 | Host vs sBPF lowering | Yes. | Not in CI. This round: both `.so` builds agree with the vectors (lane 5). |
+| 8 | Release-mode wrap | Yes. | Claims 1, 2, 3a now proven: `Result.ok` on every input. |
+| 9 | OOB / pointer UB | Yes: `ref_from_bytes`, on-chain `hashv`. | Trusted-base lines exist now; still no Miri or Kani harness. |
+| 10 | Under-constrained circuit | No. | — |
+| 11 | Value not absorbed | No transcript. | — |
+| 12 | Completeness break | Yes. | Claim 6, proven; `sign`/`publicLeaf` pinned to the vector. |
+| 13 | LLVM miscompilation | Yes. | Trusted base; lane 5 `.so` run (vectors only). |
+| 14 | Trusted constant table | Partly (murmur3 syscall id). | The v3 `.so` run exercises the id. No Lean claim. |
+| 15 | Spec bug | Yes. | 36 of 41 trusted-side mutants killed by a vector, 3 by proofs only (S20, B03, B04), **2 survive: R2-1**. |
+| 16 | False lemma in an admitted module | Yes. | `fv_axioms` green; no `sorry`. Comparator not run (blocked). |
+| 17 | Vacuous claim | Yes. | `fv_witness` green; all five witnesses proven, three resting on kernel evaluation of `encode`. |
+| 18 | Hypothesis excludes the buggy inputs | Yes. | Lane 2: hypotheses necessary, discharged, 3b covers level 0. |
+| 19 | Invented axioms | Yes. | Stand-in and `fv_axioms`: only the standard three. |
+| 20 | Claim about the wrong object | Yes. | Extraction reproduced. Open: R2-1 (claim 7's object), R2-2, R1-8, R1-9. |
+| 21 | Translator bug | Yes. | Trusted; 11 more differential points this round. |
+
+### Lane 5: break it
+
+There is no mutation job in `fv.yml`; I ran the lane by hand. Per mutant: patch a scratch
+copy, re-extract with Aeneas, `lake build Proofs`, `lake build Spec`, `cargo test --lib
+--features sign --locked`. The CI `extract` diff gate trivially flags any source edit; the
+columns below say what still fails after regeneration.
+
+**Rust mutants (28).** `P` = killed by a proof, `V` = by `Spec.ExtractedVectors`, `T` = by
+the crate's Rust tests.
+
+| Mutant | Killed by | First failing proof |
+|---|---|---|
+| R01 `TARGET_SUM` 387 | P V T | `encode_spec` |
+| R02 high nibble first | P V T | `encode_loop_spec` |
+| R03 digit mask `0x1f` | P V T | `encode_loop_spec` |
+| R04 message tweak leaf big-endian | P V, **not T** | `encode_spec` |
+| R05 chain tweak leaf little-endian | P V, **not T** | `chain_new_spec` |
+| R06 chain step tweak `k` | P V T | `walk_loop_spec` |
+| R07 walk to `POSITIONS − 2` | P V T | `ends_loop_spec` |
+| R08 chain index always 0 | P V T | `ends_loop_spec` |
+| R09–R11 role bytes | P V T | `tree_tweak_spec`, `chain_new_spec`, `encode_spec` |
+| R12 drop the level-0 `assert!` | P V T | `node_level_zero` only (`node_correct` still passes) |
+| R13 node children swapped | P V T | `node_spec` |
+| R14 `InvalidLength` for a missed sum | P V T | `verify_spec` |
+| R15 verify at leaf 1 | P V T | `verify_spec` |
+| R16 `P` before salt | P V T | `encode_spec` |
+| R17 leaf hash index fixed at 0 | P V, **not T** | `leaf_hash_spec` |
+| R18 tree index little-endian | P V T | `tree_tweak_spec` |
+| R19 digits from digest bytes 14… | P V T | `encode_loop_spec` |
+| R20 `sum >= TARGET_SUM` | P, **not V, not T** | `encode_spec` |
+| R21 `POSITION` aliases `INDEX` | P V T | `position_spec` |
+| R22 `parameter()` reads the key head | P V T | `parameter_spec` |
+| R23 compare leaf with itself | P V T | `verify_spec` |
+| R24 leaf hash at level 1 | P V T | `leaf_hash_spec` |
+| R25 walk starts one step late | P V T | `walk_spec` |
+| R26 host `hashv` → SHA3-256 | T only. **Survives Lean** (extraction unchanged) | — |
+| R27 `from_bytes` returns zeros | T only. **Survives Lean** (proofs and vectors pass) | — |
+| R28 `from_slice` swallows a wrong length | T only. **Survives Lean** | — |
+
+**Trusted-side mutants (41).** `V` = a vector check fails, `P` = a proof fails.
+
+- `Spec/Winternitz.lean`, 23 mutants (S01–S21, S23, S24: the five constants, each
+  byte order, each role byte, the step tweak, nibble order, leaf level, child order,
+  verify's leaf index and compared length, `publicLeaf`, `sign`, input order, `be32`,
+  `element`): all killed by both V and P, except **S20** (`encode` accepts `sum ≥ T`):
+  no vector fails; killed by claims 4 and 5 and `encode_spec`.
+- `Spec/Keccak.lean`, 10 mutants (K01–K10): all killed by V. K02 (`0x81` → `0x86`) and
+  K06 (the one-byte-of-room branch) are killed only by the 135-byte vector; no proof
+  depends on them, as expected.
+- `Spec/Bridge.lean`: B03 (chain input drops `k`) and B04 (`octets` masks a bit) killed by
+  P only. **B01 and B02 survive everything** (R2-1).
+- `FunsExternal.lean`, X01–X04: killed by both.
+
+Round 1's R1-2 survivors are dead: S06 and S07 fail the kernel checks at leaf `0x01020304`.
+
+**Counterexamples.** None (lane 3). **`.so`**: `tests/vectors.json` through the example
+program under Mollusk, in scratch, for both builds
+(v0 `sha256 f34ab90d…`, v3 `867ed2a7…`); output trimmed, every case matched its `valid` flag:
+
+```
+SO out_v0 | valid | program_result=Success | 22633 CU
+SO out_v0 | other message | Failure(Custom(1)) | 1246 CU
+SO out_v0 | salt misses the target sum | Failure(Custom(1)) | 1246 CU
+SO out_v0 | chain element flipped | Failure(Custom(1)) | 22623 CU
+SO out_v3 | valid | Success | 22625 CU   (rejections: 1238, 1238, 22615 CU)
+```
+
+So the v0 dynamic-syscall binding, never executed in CI (R1-8), does compute the vectors.
+This is a one-off, not a gate. **ZK**: not applicable.
+
+### Findings
+
+**R2-1. Claim 7 is about a table nothing links to the spec.** Confirmed: two surviving
+trusted-side mutants, with every vector and every proof green.
+
+```diff
+ -- Spec/Bridge.lean, B01
+-  | .leaf p l ends => treeInput (octets p) 0 l.val (octetss ends).flatten
++  | .leaf p l ends => treeInput (octets p) 5 l.val (octetss ends).flatten
+ -- B02
+-  | .message salt p l m => messageInput (octets salt) (octets p) l.val (octets m)
++  | .message salt p l m => messageInput (octets p) (octets salt) l.val (octets m)
+```
+
+`hash_inputs_distinct` proves that `HashInput.bytes` is injective. That these four
+constructors are the inputs `leafHash`, `node`, `walk` and `encode` hash is read off
+`Spec/Bridge.lean`, not stated, so the claim's name, its docstring ("what the verifier
+hashes") and CLAIM F2 ("Claim 7 proves the separation") promise a link that is not there.
+The table is right today. The fix is four `rfl` claims; I checked that each elaborates:
+
+```lean
+leafHash (octets p) l.val (octetss ends) = trunc (HashInput.leaf p l ends).bytes
+node (octets p) level.val index.val (octets a) (octets b) = trunc (HashInput.node p level index a b).bytes
+walk (octets p) l.val i.val k.val 1 (octets x) = trunc (chainInput (octets p) l.val i.val (k.val + 1) (octets x))
+encode (octets salt) (octets p) l.val (octets m) = (let x := digits (keccak256 (HashInput.message salt p l m).bytes); …)
+```
+
+With them in `Claims/`, B01 and B02 die. Bug class 20, 15. Affects claim 7.
+
+**R2-2. Three Rust mutants survive the Lean side.** Confirmed (R26, R27, R28 above).
+R27/R28 are the byte wrappers of R1-4: extracted, no claim, no coverage allowlist; the
+crate's tests kill them. `CLAIM.md` discloses the wrappers under "What the claims do not
+say", which is what the bar asks of a survivor, but the one-line round-trip claims
+suggested in R1-4 would remove them. R26 is the host half of the trusted `hashv`; its
+on-chain half has no equivalent of the Rust tests beyond the end-to-end program test.
+Bug class 20, 6.
+
+**R2-3. No vector has a digit sum above the target, and the crate's tests never leave
+leaf 0.** Confirmed. R20 (`sum >= TARGET_SUM`, which breaks incomparability and with it
+unforgeability) passes all 14 Rust tests and every extracted-code vector; S20 passes every
+spec vector. Both die only in proofs. R04, R05 and R17 (leaf-index byte order and the leaf
+hash's index) pass the Rust tests; the Lean leaf vector added for R1-2 kills them. The
+proofs cover all four, so this is no gap in the claims, but the Rust and TypeScript suites
+would ship R20. Add to `tests/vectors.json` a rejected case whose digits sum to 389 or
+more, and a `primitives::leaf` case at a non-zero leaf. Bug class 15.
+
+**R2-4. `CLAIM.md` and `README.md` are behind the tree.** Note.
+- `CLAIM.md` still says "proofs in progress", "Failing for Bronze: proofs, CI run", and
+  "await round 2".
+- "What the claims do not say" lacks the sentence R1-3 asked for: claim 6's `sign` is the
+  Lean transcription, pinned to the Rust signer by one vector, not linked to
+  `hazmat::Secrets::sign`.
+- `formal/README.md` says the spec vectors are "checked by the kernel"; nine checks
+  (whole verifications, `leaf`, `publicLeaf`, `sign`) are `#guard` (`CLAIM.md` says so).
+
+**R2-5. No comparator verdict and no mutation job exist yet.** Note. Comparator needs
+Linux; `fv.yml` runs only on a pull request, which has not been opened. My stand-in is
+not a substitute for the kernel replay. The Bronze line "Per-PR CI green" stays open until
+the PR's first run; treat that run's `lake comparator` result as the gate, not this round.
+A nightly mutation job (Gold) is absent; the scripts for this round's 69 mutants are in
+the session scratch directory if they are wanted as its seed.
+
+### Round 1 findings
+
+| Finding | Status |
+|---|---|
+| R1-1 claim 7 not restatable | **Closed.** Definitions in `Spec/Bridge.lean`; statements identical on both sides. |
+| R1-2 leaf index byte order unpinned | **Closed.** Kernel vectors at `0x01020304`; S06, S07, R04, R05 killed. |
+| R1-3 `sign`/`publicLeaf` unchecked | **Closed** for the spec (two `#guard`s, oracle agrees). The requested `CLAIM.md` sentence is missing (R2-4). |
+| R1-4 bytes-to-`verify` path | **Disclosed, open.** Trusted-base line for `ref_from_bytes` added; no harness; safe wrappers unclaimed (R2-2). |
+| R1-5 `eq` model short-circuit | **Closed** (docstring states the total-`eq` assumption). |
+| R1-6 `#guard`-only checks | **Disclosed.** Less weight now: claims 1–2 tie the spec to the code on every input. |
+| R1-7 guard misses the machinery | **Disclosed, open.** Confirmed by exercising the path filter. |
+| R1-8 on-chain `hashv`, v0 never run | **Disclosed, open.** Both builds pass the vectors once, by hand (lane 5). |
+| R1-9 source identity by hand | **Disclosed, open.** |
+| R1-10 docstrings | **Closed** (4 and 7 reworded, 5 restated). |
+| R1-11 trusted-base omissions | **Closed.** |
+| R1-12 work in progress in the tree | **Closed.** |
+
+### Before approval
+
+Close R2-1 (four `rfl` claims and their `comparator.json` entries), bring `CLAIM.md` up to
+date (R2-4), and take the comparator verdict from the PR's first CI run (R2-5). R2-2 and
+R2-3 are cheap and worth doing in the same change; neither blocks the seven claims.

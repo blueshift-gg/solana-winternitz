@@ -3,6 +3,7 @@ import Proofs.SolanaWinternitz.Lemmas
 import Proofs.SolanaWinternitz.Verify
 import Proofs.SolanaWinternitz.complete
 import Proofs.SolanaWinternitz.encode_sound
+import Proofs.SolanaWinternitz.hash_inputs_are_hashed
 import Proofs.SolanaWinternitz.hash_inputs_distinct
 import Proofs.SolanaWinternitz.incomparable
 import Proofs.SolanaWinternitz.leaf_correct

@@ -1,6 +1,6 @@
 # Formal verification claims
 
-Status: **claims reviewed (red team round 1), proofs in progress.** Grade: **none**.
+Status: **proven; red team rounds 1 and 2 done, claim 8 awaits round 3.** Grade: **none**.
 
 ## solana-winternitz
 
@@ -64,8 +64,10 @@ Stated in `Claims/SolanaWinternitz.lean`.
    the key Gen derives from the same chains.
 7. **`hash_inputs_distinct`.** The encoding of hash inputs is injective: different
    purposes or different arguments give different byte strings.
+8. **`hash_inputs_are_hashed`.** The inputs of claim 7 are what the spec hashes: a leaf, a
+   node, one chain step and the codeword's digest are each the hash of the matching input.
 
-Claims 1 to 3 are about the extracted Rust. Claims 4, 5 and 7 are about the construction
+Claims 1 to 3 are about the extracted Rust. Claims 4, 5, 7 and 8 are about the construction
 it computes; claims 1 and 2 carry them to the code. Claim 6 is about both.
 
 ### Out of scope
@@ -89,7 +91,7 @@ it computes; claims 1 and 2 carry them to the code. Claim 6 is about both.
 | `Spec/Keccak.lean` | 114 | FIPS 202 transcription; constants computed by the standard's algorithms; pinned by OpenSSL vectors |
 | `Spec/Winternitz.lean` | 110 | DKKW25 transcription; pinned by the crate's vectors and an independent Python/OpenSSL computation |
 | `Spec/Bridge.lean` | 36 | Rust byte arrays as octet strings; the hash inputs of claim 7 |
-| `Claims/SolanaWinternitz.lean` | 96 | the claims |
+| `Claims/SolanaWinternitz.lean` | 112 | the claims |
 | `Spec/Extracted/SolanaWinternitz/FunsExternal.lean` | 78 | models of six `core` functions and of `hashv` |
 | `src/hash.rs`, `src/syscalls.rs` | 33, 67 | `hashv` is modelled as Keccak-256: on chain an `unsafe` call to the `sol_keccak256` syscall, on the host the `sha3` crate |
 | `ref_from_bytes` (`src/lib.rs`, the `fixed_bytes!` macro) | 5 | `unsafe` cast from `&[u8; N]` to the `repr(transparent)` wrapper; excluded from extraction, no Miri or Kani harness. The on-chain example program reaches `verify` through it |
@@ -101,7 +103,7 @@ it computes; claims 1 and 2 carry them to the code. Claim 6 is about both.
 
 ### Current grade
 
-None. Failing for Bronze: proofs, CI run. Then Silver: external models checked against
+None. Failing for Bronze: a CI run (the gates pass locally and in the Linux sandbox). Then Silver: external models checked against
 Rust on edge cases, `.so` differential.
 
 ### What the claims do not say
@@ -118,11 +120,13 @@ Besides Out of scope:
   build: Vector and `solana-xmss` use a path override until 0.4.0 is published.
 - **The trusted-side CI guard** covers `Spec/`, `Claims/` and `comparator.json`, not
   `extract.sh`, the lakefile, the toolchain pins or the workflow.
+- **The Rust signer.** Claim 6's `sign` is the Lean transcription of Construction 3's Sign,
+  pinned to the Rust signer by one vector; `hazmat`'s signing code is not extracted.
 - **A whole verification** in the spec is checked compiled (`#guard`), not by the kernel:
   154 Keccak calls take the kernel over 15 minutes.
 
 ### Approval
 
-Red team round 1 (`REDTEAM.md`): claims 1, 2, 3a, 3b, 4 and 6 approved as stated. Claims 5
-and 7 were revised afterwards (5 restated over `encode` results, 7's definitions moved to
-`Spec/Bridge.lean`) and await round 2. Leo: not yet.
+Red team round 1 (`REDTEAM.md`): claims 1, 2, 3a, 3b, 4 and 6 approved as stated. Round 2:
+all seven approved, claims 5 and 7 in their revised form. Claim 8 and the over-target
+vector were added for round 2's findings R2-1 and R2-3 and await round 3. Leo: not yet.

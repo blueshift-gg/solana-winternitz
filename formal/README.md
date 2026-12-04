@@ -8,7 +8,7 @@ are in [`CLAIM.md`](CLAIM.md).
 | Path | What | Who writes it |
 |---|---|---|
 | `Spec/Keccak.lean`, `Spec/Winternitz.lean` | FIPS 202 and DKKW25 (ePrint 2025/055), transcribed | by hand, reviewed |
-| `Spec/Vectors.lean`, `Spec/Vectors/` | Test data from `tests/vectors.json`; the specs on OpenSSL and crate vectors, checked by the kernel | generated; by hand |
+| `Spec/Vectors.lean`, `Spec/Vectors/` | Test data from `tests/vectors.json`; the specs on OpenSSL and crate vectors: pieces by the kernel, whole verifications compiled (`#guard`) | generated; by hand |
 | `Spec/Extracted/SolanaWinternitz/{Types,Funs}.lean` | The shipped Rust, as Lean | **Aeneas, never edit** |
 | `Spec/Extracted/SolanaWinternitz/FunsExternal.lean` | Models of what Aeneas leaves external (six `core` functions, `hashv`) | by hand, trusted |
 | `Spec/ExtractedVectors.lean` | The extracted Rust run on the crate's vectors | by hand |

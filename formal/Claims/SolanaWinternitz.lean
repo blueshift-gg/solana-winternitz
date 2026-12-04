@@ -93,4 +93,20 @@ theorem hash_inputs_distinct (a b : HashInput) (h : a.bytes = b.bytes) : a = b :
 
 theorem hash_inputs_distinct.witness : ∃ a b : HashInput, a.bytes = b.bytes := sorry
 
+/-- Claim 8. The table of claim 7 is what the spec hashes: a leaf, a node, one chain step and
+the codeword's digest are each the hash of the matching `HashInput`. -/
+theorem hash_inputs_are_hashed :
+    (∀ (p : Array U8 18#usize) (l : U32) (ends : Array (Array U8 23#usize) 36#usize),
+      leafHash (octets p) l.val (octetss ends) = trunc (HashInput.leaf p l ends).bytes) ∧
+    (∀ (p : Array U8 18#usize) (level : U8) (index : U32) (a b : Array U8 23#usize),
+      node (octets p) level.val index.val (octets a) (octets b) =
+        trunc (HashInput.node p level index a b).bytes) ∧
+    (∀ (p : Array U8 18#usize) (l : U32) (i k k' : U8) (x : Array U8 23#usize),
+      k'.val = k.val + 1 →
+      walk (octets p) l.val i.val k.val 1 (octets x) = trunc (HashInput.chain p l i k' x).bytes) ∧
+    (∀ (salt : Array U8 25#usize) (p : Array U8 18#usize) (l : U32) (m : Array U8 32#usize),
+      encode (octets salt) (octets p) l.val (octets m) =
+        (let x := digits (Spec.Keccak.keccak256 (HashInput.message salt p l m).bytes)
+         if x.sum = targetSum then some x else none)) := sorry
+
 end SolanaWinternitz

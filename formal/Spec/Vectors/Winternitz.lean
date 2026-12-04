@@ -24,6 +24,11 @@ example : encode (validSignature.take saltLen) p 0 validMessage =
       5, 7, 11, 13, 13, 13, 15, 3, 12, 4, 10, 12, 12] := by decide +kernel
 example : encode (missedSumSignature.take saltLen) p 0 missedSumMessage = none := by
   decide +kernel
+-- A digit sum above the target is refused as well as one below it.
+example : (digits (Spec.Keccak.keccak256 (messageInput (overshotSignature.take saltLen) p 0
+    overshotMessage))).sum = 397 := by decide +kernel
+example : encode (overshotSignature.take saltLen) p 0 overshotMessage = none := by
+  decide +kernel
 -- Chain 17 is signed at position 14: one step, tweaked with position 15, reaches its end.
 example : walk p 0 17 14 1 (element (validSignature.drop saltLen) 17) =
     hex "d8adc348450d67201e98f92c077f59dba5f8ad1714ad8d" := by decide +kernel
@@ -63,6 +68,7 @@ def chainStarts : List (List UInt8) :=
 #guard verify publicKey validMessage validSignature
 #guard !verify publicKey otherMessage otherSignature
 #guard !verify publicKey missedSumMessage missedSumSignature
+#guard !verify publicKey overshotMessage overshotSignature
 #guard !verify publicKey flippedMessage flippedSignature
 
 end Spec.Vectors.Winternitz

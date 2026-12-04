@@ -30,6 +30,7 @@ def run (m s : List UInt8) : Result (core.result.Result Unit solana_winternitz.E
 #guard (run validMessage validSignature).reducesTo (.Ok ())
 #guard (run otherMessage otherSignature).reducesTo (.Err .InvalidSignature)
 #guard (run missedSumMessage missedSumSignature).reducesTo (.Err .InvalidSignature)
+#guard (run overshotMessage overshotSignature).reducesTo (.Err .InvalidSignature)
 #guard (run flippedMessage flippedSignature).reducesTo (.Err .InvalidSignature)
 -- Negative control: the check can fail.
 #guard !(run flippedMessage flippedSignature).reducesTo (.Ok ())
