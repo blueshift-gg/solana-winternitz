@@ -119,7 +119,10 @@ Besides Out of scope:
 - **The source identity** is written by hand and nothing compares it with what consumers
   build: Vector and `solana-xmss` use a path override until 0.4.0 is published.
 - **The trusted-side CI guard** covers `Spec/`, `Claims/` and `comparator.json`, not
-  `extract.sh`, `vectors.py`, the lakefile, the toolchain pins or the workflow.
+  `extract.sh`, `vectors.py`, the lakefile, the toolchain pins, the workflow or the gate
+  scripts (`fv_init.py`, `fv_witness.lean`, `fv_axioms.lean`, `install-aeneas.sh`). The
+  generated `Funs.lean` and `Types.lean` are exempt from it and rest on the `extract` job,
+  which has never run.
 - **Leaf indices in the Rust tests.** No Rust or TypeScript test of this crate leaves leaf
   0; byte-order mistakes in the index are caught by the proofs and by the Lean leaf vector.
 - **The Rust signer.** Claim 6's `sign` is the Lean transcription of Construction 3's Sign,

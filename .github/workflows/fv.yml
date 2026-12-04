@@ -65,4 +65,5 @@ jobs:
           key: aeneas-d86aa34c75fd036ac139eb6e65da1cacc5492d0f
       - run: bash formal/install-aeneas.sh d86aa34c75fd036ac139eb6e65da1cacc5492d0f ~/aeneas
       - run: AENEAS=~/aeneas formal/extract.sh
-      - run: git diff --exit-code -- formal/Spec
+      # Untracked files count: a new generated file is a diff too.
+      - run: git status --porcelain -- formal/Spec | tee /dev/stderr | (! grep -q .)
