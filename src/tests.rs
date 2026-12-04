@@ -576,8 +576,20 @@ fn regenerate_verify_vectors() {
     other[31] ^= 1;
     let mut bad_sum = sig;
     bad_sum[..SALT_LEN].copy_from_slice(&bad_salt(once_pk.parameter(), &m, false));
+    // Signed for the over-target codeword from the secret chain starts, so that only the
+    // target-sum check refuses it.
     let mut over_sum = sig;
-    over_sum[..SALT_LEN].copy_from_slice(&bad_salt(once_pk.parameter(), &m, true));
+    let over_salt = bad_salt(once_pk.parameter(), &m, true);
+    over_sum[..SALT_LEN].copy_from_slice(&over_salt);
+    let digest = crate::hash::hashv(&[&over_salt, once_pk.parameter(), &[2, 0, 0, 0, 0], &m]);
+    let mut chain = primitives::Chain::new(once_pk.parameter(), 0);
+    for i in 0..primitives::CHAINS {
+        let start: [u8; ELEMENT_LEN] =
+            core::array::from_fn(|j| ((i * ELEMENT_LEN + j) % 251) as u8 ^ 7);
+        let digit = digest[i / 2] >> (4 * (i % 2)) & 0x0f;
+        over_sum[SALT_LEN + i * ELEMENT_LEN..][..ELEMENT_LEN]
+            .copy_from_slice(&chain.walk(i as u8, 0, digit, &start));
+    }
     let mut element = sig;
     element[SALT_LEN + 5 * ELEMENT_LEN] ^= 0x80;
     let cases = std::vec![
