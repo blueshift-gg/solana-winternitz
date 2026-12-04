@@ -2,7 +2,7 @@ import Spec.Extracted.SolanaWinternitz.Funs
 import Spec.Winternitz
 import Spec.Bridge
 import Spec.Vectors
-import Proofs.SolanaWinternitz.Lemmas
+import Proofs.SolanaWinternitz.Verify
 open Aeneas.Std Spec.Bridge Spec.Winternitz solana_winternitz
 
 namespace SolanaWinternitz
