@@ -88,9 +88,9 @@ it computes; claims 1 and 2 carry them to the code. Claim 6 is about both.
 |---|---|---|
 | `Spec/Keccak.lean` | 114 | FIPS 202 transcription; constants computed by the standard's algorithms; pinned by OpenSSL vectors |
 | `Spec/Winternitz.lean` | 110 | DKKW25 transcription; pinned by the crate's vectors and an independent Python/OpenSSL computation |
-| `Spec/Bridge.lean` | 37 | Rust byte arrays as octet strings; the hash inputs of claim 7 |
-| `Claims/SolanaWinternitz.lean` | 107 | the claims |
-| `Spec/Extracted/SolanaWinternitz/FunsExternal.lean` | 77 | models of six `core` functions and of `hashv` |
+| `Spec/Bridge.lean` | 36 | Rust byte arrays as octet strings; the hash inputs of claim 7 |
+| `Claims/SolanaWinternitz.lean` | 96 | the claims |
+| `Spec/Extracted/SolanaWinternitz/FunsExternal.lean` | 78 | models of six `core` functions and of `hashv` |
 | `src/hash.rs`, `src/syscalls.rs` | 33, 67 | `hashv` is modelled as Keccak-256: on chain an `unsafe` call to the `sol_keccak256` syscall, on the host the `sha3` crate |
 | `ref_from_bytes` (`src/lib.rs`, the `fixed_bytes!` macro) | 5 | `unsafe` cast from `&[u8; N]` to the `repr(transparent)` wrapper; excluded from extraction, no Miri or Kani harness. The on-chain example program reaches `verify` through it |
 | Aeneas's Lean models of `core` (`copy_from_slice`, `to_le_bytes`, `to_be_bytes`, slice-to-array `try_from`, `Range::next`, indexing) | — | part of the Aeneas library at the pinned commit |
