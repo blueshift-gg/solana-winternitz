@@ -21,7 +21,7 @@ fn create_sign_verify_and_spend() {
     let digest = [7; 32];
     let mut signer = SigningKey::create(directory.join("once.key")).unwrap();
     let signature = signer.sign(&digest).unwrap();
-    let public_key = signer.verifying_key().to_bytes();
+    let public_key = *signer.verifying_key().as_bytes();
 
     let accounts = vec![
         (payer, Account::new(1_000_000_000, 0, &SYSTEM_PROGRAM)),

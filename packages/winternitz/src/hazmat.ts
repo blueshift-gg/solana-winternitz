@@ -24,7 +24,7 @@ export class SecretKey {
   }
 
   /** Generate chain starts and a public parameter without a file. The synchronous
-   * CSPRNG callback fills every byte or throws; requests are at most 828 bytes.
+   * CSPRNG callback fills every byte or throws; requests are at most 1,152 bytes.
    * The caller owns leaf allocation and persistence. */
   static generate(fill: FillRandom): SecretKey {
     return generateKey(SecretKey.LEAVES, SecretKey.fromSecrets, fill);

@@ -51,7 +51,7 @@ It is never called on an exact retry; RNG failure still spends the key.
 
 For caller-managed signing, `./hazmat`'s `SecretKey.generate(fill)` samples a
 fresh key and `signAt(0, digest, fill)` samples an accepted salt before signing.
-The callback must fill every byte with CSPRNG output; requests are at most 828 bytes.
+The callback must fill every byte with CSPRNG output; requests are at most 1,152 bytes.
 
 ```ts
 import { SecretKey } from '@blueshift-gg/solana-winternitz/hazmat';

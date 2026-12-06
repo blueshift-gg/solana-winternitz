@@ -1,28 +1,19 @@
 //! DKKW25 building blocks shared with `solana-xmss`: the leaf a one-time
 //! signature commits to, and the Merkle nodes above it.
 //!
-//! Every tweak is defined here, so the hash domains cannot overlap: chain
-//! steps use role 0, leaves and Merkle nodes role 1 (leaves at level 0,
-//! nodes at levels 1 and up), and message encoding role 2. [`node`] refuses
-//! level 0, so no node can be confused with a leaf.
+//! Every hash input starts with `P` and a role byte, except the target-sum
+//! message hash, which starts with its salt: chain steps are role 0, leaves
+//! and Merkle nodes role 1 (leaves at level 0, nodes at levels 1 and up), and
+//! the message hash, role 2, is 82 bytes, a length no other input has.
+//! [`node`] refuses level 0, so no node can be confused with a leaf.
 
-use crate::{MESSAGE_LEN, PARAMETER_LEN, hash};
+use core::marker::PhantomData;
 
-/// `v`: 36 four-bit digits from an 18-byte hash; ≥ 138 bits, DKKW25 eq. (13).
-pub(crate) const CHAINS: usize = 36;
-/// `2^w`, w = 4.
-pub(crate) const POSITIONS: u8 = 16;
-/// `T`: the largest sum a signer reaches in 2^20 expected salts, well above
-/// §8's `⌈1.1·v(2^w − 1)/2⌉`. It leaves the verifier 152 chain steps: §8
-/// trades signing time for verifier hashing, and salts are cheap to try.
-/// Equal-sum vectors are incomparable (Lemma 7), replacing the checksum.
-pub(crate) const TARGET_SUM: u16 = 388;
-/// `ρ`: eq. (14) at L = 2^8, K = 2^25 needs ≥ 194 bits.
-pub const SALT_LEN: usize = 25;
-/// Chain elements, leaves and nodes: eq. (15) at L = 2^8 needs ≥ 183 bits.
-pub const ELEMENT_LEN: usize = 23;
-/// The 36 chain elements of a one-time signature.
-pub const ELEMENTS_LEN: usize = CHAINS * ELEMENT_LEN;
+use crate::{Encoding, Hash, MESSAGE_LEN, PARAMETER_LEN};
+
+/// Chain elements, leaves and nodes are whole 256-bit hashes; eq. (15) at
+/// L = 2^8 needs ≥ 183 bits.
+pub const ELEMENT_LEN: usize = 32;
 
 /// A leaf or Merkle node.
 pub type Node = [u8; ELEMENT_LEN];
@@ -36,21 +27,34 @@ const CHAIN_TWEAK_LENGTH: usize = 7;
 /// `tweakmt(l, i)` of eq. (18): `role ‖ level ‖ index`.
 const TREE_TWEAK_LENGTH: usize = 6;
 
-/// The leaf that a one-time signature `(salt, elements)` at `leaf` commits to
-/// for `message`, or `None` if the salted digest misses the target sum
-/// (Construction 3, Ver, steps 1–6). A valid signature's leaf equals the
-/// signer's; anything else gives an unrelated value.
+/// The leaf that a one-time signature `(salt, elements)` at `index` commits to
+/// for `message`, or `None` if the encoding refuses the salt (Construction 3,
+/// Ver, steps 1–6). A valid signature's leaf equals the signer's; anything
+/// else gives an unrelated value. `elements` is walked in place: each element
+/// is left at its chain's end.
+///
+/// # Panics
+///
+/// Unless `salt` and `elements` have the encoding's lengths.
 #[inline]
-pub fn leaf(
+pub fn leaf<H: Hash, E: Encoding>(
     parameter: &[u8; PARAMETER_LEN],
-    leaf: u32,
-    salt: &[u8; SALT_LEN],
-    elements: &[u8; ELEMENTS_LEN],
+    index: u32,
+    salt: &[u8],
+    elements: &mut [u8],
     message: &[u8; MESSAGE_LEN],
 ) -> Option<Node> {
-    let x = encode(salt, parameter, leaf, message)?;
-    let ends = Chain::new(parameter, leaf).ends(&x, elements);
-    Some(leaf_hash(parameter, leaf, &ends))
+    const { assert!(E::CHAINS <= 256, "chain indices are one byte") };
+    assert!(salt.len() == E::SALT_LEN && elements.len() == E::ELEMENTS_LEN);
+    let x = E::encode::<H>(parameter, index, salt, message)?;
+    let mut chain = Chain::<H>::new(parameter, index);
+    let x = x.as_ref();
+    for i in 0..E::CHAINS {
+        let element = &mut elements[i * ELEMENT_LEN..][..ELEMENT_LEN];
+        let end = chain.walk(i as u8, x[i], E::TOP, (&*element).try_into().unwrap());
+        element.copy_from_slice(&end);
+    }
+    Some(leaf_hash::<H>(parameter, index, elements))
 }
 
 /// Construction 1 node at `level` ≥ 1, `Th(P, tweakmt(level, index), (left, right))`.
@@ -59,7 +63,7 @@ pub fn leaf(
 ///
 /// At level 0, which belongs to leaves.
 #[inline]
-pub fn node(
+pub fn node<H: Hash>(
     parameter: &[u8; PARAMETER_LEN],
     level: u8,
     index: u32,
@@ -67,72 +71,40 @@ pub fn node(
     right: &Node,
 ) -> Node {
     assert!(level != 0, "level 0 holds leaves");
-    hash::hashv(&[parameter, &tree_tweak(level, index), left, right])[..ELEMENT_LEN]
-        .try_into()
-        .unwrap()
+    H::hashv(&[parameter, &tree_tweak(level, index), left, right])
 }
 
-/// Construction 6: accept the 36 low-first nibbles iff their sum is `T`.
-/// The message tweak alone uses a little-endian leaf index, as in hash-sig.
-pub(crate) fn encode(
-    salt: &[u8],
-    parameter: &[u8],
-    leaf: u32,
-    message: &[u8; MESSAGE_LEN],
-) -> Option<[u8; CHAINS]> {
-    let mut tweak = [ROLE_MESSAGE, 0, 0, 0, 0];
-    tweak[1..].copy_from_slice(&leaf.to_le_bytes());
-    let digest = hash::hashv(&[salt, parameter, &tweak, message]);
-    let mut x = [0u8; CHAINS];
-    let mut sum = 0u16;
-    for i in 0..CHAINS {
-        x[i] = digest[i / 2] >> (4 * (i % 2)) & 0x0f;
-        sum += u16::from(x[i]);
-    }
-    (sum == TARGET_SUM).then_some(x)
-}
+/// Construction 2 over `H(P ‖ t ‖ x)` (§7.2.2).
+/// One 57-byte buffer keeps each chain syscall to a single slice.
+const CHAIN_VALUE: usize = PARAMETER_LEN + CHAIN_TWEAK_LENGTH;
 
-/// Construction 2 over `Trunc_n(H(P ‖ t ‖ x))` (§7.2.2).
-/// One 48-byte buffer keeps each chain syscall to a single slice.
-pub(crate) struct Chain([u8; Chain::VALUE + ELEMENT_LEN]);
+pub(crate) struct Chain<H>([u8; CHAIN_VALUE + ELEMENT_LEN], PhantomData<H>);
 
-impl Chain {
+impl<H: Hash> Chain<H> {
     const TWEAK: usize = PARAMETER_LEN;
-    const INDEX: usize = Self::TWEAK + 5;
-    const POSITION: usize = Self::TWEAK + 6;
-    const VALUE: usize = Self::TWEAK + CHAIN_TWEAK_LENGTH;
+    /// `role ‖ leaf`, then the chain index and the position.
+    const INDEX: usize = Self::TWEAK + 1 + 4;
+    const POSITION: usize = Self::INDEX + 1;
 
-    pub(crate) fn new(parameter: &[u8], leaf: u32) -> Self {
-        let mut buf = [0u8; Self::VALUE + ELEMENT_LEN];
+    pub(crate) fn new(parameter: &[u8; PARAMETER_LEN], leaf: u32) -> Self {
+        let mut buf = [0u8; CHAIN_VALUE + ELEMENT_LEN];
         buf[..Self::TWEAK].copy_from_slice(parameter);
         buf[Self::TWEAK] = ROLE_CHAIN;
         buf[Self::TWEAK + 1..Self::INDEX].copy_from_slice(&leaf.to_be_bytes());
-        Self(buf)
+        Self(buf, PhantomData)
     }
 
     /// The step entering position `k` uses tweak `k` (Construction 2).
     /// Lemma 2 permits splitting the walk at the signed position `x_i`.
     pub(crate) fn walk(&mut self, i: u8, from: u8, to: u8, x: &[u8; ELEMENT_LEN]) -> Node {
         self.0[Self::INDEX] = i;
-        self.0[Self::VALUE..].copy_from_slice(x);
+        self.0[CHAIN_VALUE..].copy_from_slice(x);
         for k in from..to {
             self.0[Self::POSITION] = k + 1;
-            let h = hash::hashv(&[&self.0]);
-            self.0[Self::VALUE..].copy_from_slice(&h[..ELEMENT_LEN]);
+            let h = H::hashv(&[&self.0]);
+            self.0[CHAIN_VALUE..].copy_from_slice(&h);
         }
-        self.0[Self::VALUE..].try_into().unwrap()
-    }
-
-    /// Construction 3 Ver step 6: each `σ_i` walked from `x_i` to `2^w − 1`.
-    fn ends(&mut self, x: &[u8; CHAINS], elements: &[u8; ELEMENTS_LEN]) -> [Node; CHAINS] {
-        let mut ends = [[0u8; ELEMENT_LEN]; CHAINS];
-        for i in 0..CHAINS {
-            let element = elements[i * ELEMENT_LEN..][..ELEMENT_LEN]
-                .try_into()
-                .unwrap();
-            ends[i] = self.walk(i as u8, x[i], POSITIONS - 1, element);
-        }
-        ends
+        self.0[CHAIN_VALUE..].try_into().unwrap()
     }
 }
 
@@ -143,9 +115,7 @@ fn tree_tweak(level: u8, index: u32) -> [u8; TREE_TWEAK_LENGTH] {
     tweak
 }
 
-/// Construction 1 leaf: hash the 36 chain ends without copying them.
-pub(crate) fn leaf_hash(parameter: &[u8], leaf: u32, ends: &[Node; CHAINS]) -> Node {
-    hash::hashv(&[parameter, &tree_tweak(0, leaf), ends.as_flattened()])[..ELEMENT_LEN]
-        .try_into()
-        .unwrap()
+/// Construction 1 leaf: the hash of the chain ends, end to end.
+pub(crate) fn leaf_hash<H: Hash>(parameter: &[u8; PARAMETER_LEN], leaf: u32, ends: &[u8]) -> Node {
+    H::hashv(&[parameter, &tree_tweak(0, leaf), ends])
 }

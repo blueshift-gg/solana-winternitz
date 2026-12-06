@@ -31,7 +31,7 @@ fn process_instruction(id: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> Pr
     }
 }
 
-// [0][public key: 41]. Allocate with the System Program first.
+// [0][public key: 50]. Allocate with the System Program first.
 fn create(account: &AccountInfo, data: &[u8]) -> ProgramResult {
     if !account.is_signer {
         return Err(ProgramError::MissingRequiredSignature);
@@ -47,7 +47,7 @@ fn create(account: &AccountInfo, data: &[u8]) -> ProgramResult {
     Ok(())
 }
 
-// [1][digest: 32][signature: 853]. A key verifies once, then is spent.
+// [1][digest: 32][signature: 1177]. A key verifies once, then is spent.
 fn verify(account: &AccountInfo, data: &[u8]) -> ProgramResult {
     let (digest, signature) = data
         .split_first_chunk::<MESSAGE_LEN>()

@@ -1,6 +1,6 @@
 import { bytes, SIGNATURE_LEN } from './core.js';
 
-/** A one-time signature, `(ρ, σ_OTS)` of Construction 3: 853 bytes. */
+/** A one-time signature, `(ρ, σ_OTS)` of Construction 3: 1,177 bytes. */
 export class Signature {
   static readonly BYTE_LEN = SIGNATURE_LEN;
   readonly #bytes: Uint8Array;

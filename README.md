@@ -6,13 +6,13 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 One-time hash-based signatures for Solana programs: DKKW25 target-sum
-Winternitz over Keccak-256. Verification is `no_std` and uses Solana's
-`sol_keccak256` syscall.
+Winternitz over a 256-bit hash of your choice, Keccak-256 by default.
+Verification is `no_std` and hashes with Solana's syscalls.
 
 | Crate | Max. signatures per key | Signature | Public key | Verify CU |
 |---|---:|---:|---:|---:|
-| `solana-winternitz` | 1 | 853 bytes | 41 bytes | ~22,600 |
-| [`solana-xmss`](https://github.com/blueshift-gg/solana-xmss) | 256 | 1,041 bytes | 41 bytes | ~24,500 |
+| `solana-winternitz` | 1 | 1,177 bytes | 50 bytes | ~24,000 |
+| [`solana-xmss`](https://github.com/blueshift-gg/solana-xmss) | 256 | 1,437 bytes | 50 bytes | ~25,600 |
 
 A one-time key must sign exactly one message: two signatures from the same
 key let anyone forge. If a signed message can fail and need signing again,
@@ -37,6 +37,38 @@ fn verify(key: &[u8], digest: &[u8; 32], signature: &[u8]) -> Result<(), Error> 
 
 Verification takes a 32-byte digest; your application chooses how to hash
 its message.
+
+### Other hashes and encodings
+
+The scheme has two parameters, each a trait: the [`Hash`] its chains are built
+on, and the [`Encoding`] that turns a message into the positions the chains
+are opened at. `VerifyingKey` is `generic::VerifyingKey<Keccak256, TargetSum<388>>`.
+
+```rust
+use solana_winternitz::{Checksum, Sha256, TargetSum, generic};
+
+type SumKey = generic::VerifyingKey<Sha256, TargetSum<300>>;
+type ClassicalKey = generic::VerifyingKey<Sha256, Checksum<8>>;
+```
+
+| Encoding | Signature | Verify CU |
+|---|---:|---:|
+| `TargetSum<388>` (default) | 1,177 bytes | ~24,000, every signature |
+| `Checksum<4>` | 2,144 bytes | 11,000 to 141,000, by digest; ~75,000 typical |
+| `Checksum<8>` | 1,088 bytes | 72,000 to 1,150,000, by digest; ~600,000 typical |
+
+`TargetSum<T>` is DKKW25's target-sum encoding: the signer tries salts until
+the digits of the salted message hash sum to `T`. A higher sum means fewer
+hashes to verify and more salts to try; a sum no codeword can reach fails to
+compile. `Checksum<W>` is classical Winternitz with `W`-bit digits and a
+checksum: no salt and no retries, at the costs above. It signs the digest as
+given, so the digest must come from a collision-resistant hash.
+
+Each choice is its own scheme: a key has the type of its scheme, and keys and
+signatures of one are worthless under another. A signature's type is the
+encoding's, `<Checksum<8> as Encoding>::Signature`. Implement [`Hash`] to
+bring another 256-bit hash, or [`Encoding`] to bring another incomparable
+encoding.
 
 ### Signing
 
@@ -66,8 +98,9 @@ signature; any other message is refused.
 Signing tries about 2^20 salts so that the verifier walks only 152 chain
 steps: roughly 0.2 s natively and 2 s in TypeScript.
 
-`hazmat` has raw keys with caller-managed usage, and the generic key file
-`solana-xmss` signs through. `primitives` has the hash building blocks
+`hazmat` has raw keys with caller-managed usage, and the key file
+`solana-xmss` signs through. Key files hold the default scheme only; other
+schemes sign through `generic::SecretKey`, and the caller records leaf usage. `primitives` has the hash building blocks
 `solana-xmss` builds its tree from; every tweak is defined there, so leaf,
 node, chain and message hashes cannot collide.
 
@@ -80,11 +113,11 @@ creates the account with the System Program and submits the signature.
 
 | Tag | Instruction data after tag | Operation |
 |---|---|---|
-| `0` | Public key, 41 bytes | Register the key |
-| `1` | Digest, 32 bytes, then signature, 853 bytes | Verify and spend the key |
+| `0` | Public key, 50 bytes | Register the key |
+| `1` | Digest, 32 bytes, then signature, 1,177 bytes | Verify and spend the key |
 
 The key account signs registration and is writable for both operations. It
-holds a state byte and the public key (42 bytes). A spent key refuses every
+holds a state byte and the public key (51 bytes). A spent key refuses every
 further signature.
 
 ## TypeScript

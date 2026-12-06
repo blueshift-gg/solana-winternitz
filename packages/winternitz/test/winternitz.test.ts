@@ -60,7 +60,7 @@ test('explicit randomness cannot mutate retries, reenter signing, or release the
   const original = message.slice();
   try {
     using signer = SigningKey.create(path);
-    const salt = acceptedSalt(signer.verifyingKey().toBytes().subarray(23), 0, message);
+    const salt = acceptedSalt(signer.verifyingKey().toBytes().subarray(32), 0, message);
     let retained: Uint8Array | undefined;
     const signature = signer.signWithRng(message, (out) => {
       expectCode(() => signer.sign(new Uint8Array(MESSAGE_LEN)), 'Unusable');
@@ -93,11 +93,12 @@ test.each(vectors.cases)('vector: $name', ({ message, signature, valid }) => {
 
 // Deliberately non-random public inputs, matching the Rust fixture generator.
 function acceptedSalt(parameter: Uint8Array, leaf: number, message: Uint8Array): Uint8Array {
-  const input = new Uint8Array(80);
+  const input = new Uint8Array(82);
   input.set(parameter, 25);
   input[43] = 2;
   new DataView(input.buffer).setUint32(44, leaf, true);
-  input.set(message, 48);
+  new DataView(input.buffer).setUint16(48, 388, true);
+  input.set(message, 50);
   for (let counter = 0; ; counter++) {
     new DataView(input.buffer).setUint32(0, counter, true);
     const hash = keccak_256(input);
@@ -164,10 +165,10 @@ test('the one-time signer signs one message', () => {
 
 test('leaves and Merkle nodes cannot share a hash domain', () => {
   const p = new Uint8Array(PARAMETER_LEN);
-  const child = new Uint8Array(23);
+  const child = new Uint8Array(32);
   expect(() => node(p, 0, 0, child, child)).toThrow(RangeError);
-  const input = new Uint8Array([...p, 1, 3, 0, 0, 0, 5, ...child.fill(1), ...new Uint8Array(23).fill(2)]);
-  expect(node(p, 3, 5, new Uint8Array(23).fill(1), new Uint8Array(23).fill(2))).toEqual(keccak_256(input).subarray(0, 23));
+  const input = new Uint8Array([...p, 1, 3, 0, 0, 0, 5, ...child.fill(1), ...new Uint8Array(32).fill(2)]);
+  expect(node(p, 3, 5, new Uint8Array(32).fill(1), new Uint8Array(32).fill(2))).toEqual(keccak_256(input));
 });
 
 test('the lock dies with its holder', async () => {
@@ -207,15 +208,15 @@ test('inputs are range-checked', () => {
   const p = new Uint8Array(PARAMETER_LEN);
   const m = new Uint8Array(MESSAGE_LEN);
   const salt = new Uint8Array(25);
-  const key = SecretKey.fromSecrets(new Uint8Array(828), p);
+  const key = SecretKey.fromSecrets(new Uint8Array(1152), p);
   expectCode(() => key.signAtWithSalt(0, new Uint8Array(31), salt), 'InvalidLength');
   expectCode(() => key.signAtWithSalt(1, m, salt), 'InvalidEncoding');
   expectCode(() => key.signAtWithSalt(0, m, new Uint8Array(20)), 'InvalidLength');
-  expectCode(() => (VerifyingKey.fromBytes(new Uint8Array(41))).verify(new Uint8Array(33), Signature.fromBytes(new Uint8Array(853))), 'InvalidLength');
+  expectCode(() => (VerifyingKey.fromBytes(new Uint8Array(50))).verify(new Uint8Array(33), Signature.fromBytes(new Uint8Array(1177))), 'InvalidLength');
   expectCode(() => SecretKey.fromSecrets(new Uint8Array(32), p), 'InvalidLength');
-  expectCode(() => SecretKey.fromSecrets(new Uint8Array(2 * 828), p), 'InvalidLength');
-  expectCode(() => SecretKey.fromSecrets(new Uint8Array(828), new Uint8Array(17)), 'InvalidLength');
-  expectCode(() => Signature.fromBytes(new Uint8Array(852)), 'InvalidLength');
+  expectCode(() => SecretKey.fromSecrets(new Uint8Array(2 * 1152), p), 'InvalidLength');
+  expectCode(() => SecretKey.fromSecrets(new Uint8Array(1152), new Uint8Array(17)), 'InvalidLength');
+  expectCode(() => Signature.fromBytes(new Uint8Array(1176)), 'InvalidLength');
   expectCode(() => VerifyingKey.fromBytes(new Uint8Array(40)), 'InvalidLength');
 });
 
@@ -223,7 +224,7 @@ test('encoded values own their bytes and failures have stable codes', () => {
   const bytes = new Uint8Array(VerifyingKey.BYTE_LEN).fill(7);
   const key = VerifyingKey.fromBytes(bytes);
   bytes.fill(0); key.toBytes().fill(0);
-  expect(key.toBytes()).toEqual(new Uint8Array(41).fill(7));
+  expect(key.toBytes()).toEqual(new Uint8Array(50).fill(7));
   for (const type of [Signature]) {
     const encoded = new Uint8Array(type.BYTE_LEN).fill(9);
     const signature = type.fromBytes(encoded);

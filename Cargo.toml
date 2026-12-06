@@ -1,7 +1,7 @@
 [package]
 name = "solana-winternitz"
 authors = ["L0STE"]
-description = "Post-quantum one-time signatures for Solana programs: DKKW25 target-sum Winternitz with Keccak-256, verified with the sol_keccak256 syscall"
+description = "Post-quantum one-time signatures for Solana programs: Winternitz over the hash and encoding you choose, target sum by default, verified with syscalls"
 license = "MIT"
 version = "0.4.0"
 edition = "2024"
@@ -24,9 +24,10 @@ unexpected_cfgs = { level = "warn", check-cfg = [
     'cfg(target_feature, values("static-syscalls"))',
 ] }
 
-# Host Keccak-256. Never compiled for the Solana target, where it is a syscall.
+# Host hashes. Never compiled for the Solana target, where they are syscalls.
 [target.'cfg(not(target_os = "solana"))'.dependencies]
 sha3 = { version = "0.10", default-features = false }
+sha2 = { version = "0.10", default-features = false }
 getrandom = { version = "0.3", optional = true }
 
 [dev-dependencies]

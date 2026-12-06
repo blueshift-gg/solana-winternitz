@@ -2,7 +2,7 @@ import { bytes, PUBLIC_KEY_LEN, MESSAGE_LEN, SALT_LENGTH, ELEMENT_LENGTH, leaf, 
 import { CryptoError } from './error.js';
 import { Signature } from './signature.js';
 
-/** `leaf || P`, 41 bytes. */
+/** `leaf || P`, 50 bytes. */
 export class VerifyingKey {
   static readonly BYTE_LEN = PUBLIC_KEY_LEN;
 

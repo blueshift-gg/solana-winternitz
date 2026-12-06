@@ -5,7 +5,7 @@ import { CryptoError, SigningError, signingError, type FillRandom } from './erro
 export const CHAINS = 36;
 export const POSITIONS = 16;
 /** `n`, chain elements, leaves and nodes alike: eq. (15) at L = 2^8. */
-export const ELEMENT_LENGTH = 23;
+export const ELEMENT_LENGTH = 32;
 /** `ρ`: eq. (14) at L = 2^8, K = 2^25. */
 export const SALT_LENGTH = 25;
 /** `P`: eq. (16). */
@@ -57,9 +57,9 @@ export function equal(a: Uint8Array, b: Uint8Array): boolean {
   return a.length === b.length && a.every((x, i) => x === b[i]);
 }
 
-/** Construction 6: low-first nibbles and a little-endian message tweak, as in hash-sig. */
+/** Construction 6: low-first nibbles; the message tweak is the little-endian leaf, then the target sum. */
 export function encode(salt: Uint8Array, parameter: Uint8Array, leaf: number, message: Uint8Array): Uint8Array | undefined {
-  const digest = keccak_256(concat(salt, parameter, Uint8Array.of(ROLE_MESSAGE), u32le(leaf), message));
+  const digest = keccak_256(concat(salt, parameter, Uint8Array.of(ROLE_MESSAGE), u32le(leaf), Uint8Array.of(TARGET_SUM & 0xff, TARGET_SUM >> 8), message));
   const x = Uint8Array.from({ length: CHAINS }, (_, i) => (digest[i >> 1]! >> (4 * (i & 1))) & 0x0f);
   return x.reduce((a, b) => a + b, 0) === TARGET_SUM ? x : undefined;
 }
@@ -67,7 +67,7 @@ export function encode(salt: Uint8Array, parameter: Uint8Array, leaf: number, me
 /** The step entering `k` uses tweak `k`; Lemma 2 permits splitting at the signed position. */
 export function walk(parameter: Uint8Array, leaf: number, i: number, from: number, to: number, x: Uint8Array): Uint8Array {
   for (let k = from; k < to; k++) {
-    x = keccak_256(concat(parameter, Uint8Array.of(ROLE_CHAIN), u32be(leaf), Uint8Array.of(i, k + 1), x)).subarray(0, ELEMENT_LENGTH);
+    x = keccak_256(concat(parameter, Uint8Array.of(ROLE_CHAIN), u32be(leaf), Uint8Array.of(i, k + 1), x));
   }
   return x;
 }
@@ -78,13 +78,13 @@ export function treeTweak(level: number, index: number): Uint8Array {
 
 /** Construction 1 leaf over the 36 chain ends. */
 export function leafHash(parameter: Uint8Array, leaf: number, ends: Uint8Array[]): Uint8Array {
-  return keccak_256(concat(parameter, treeTweak(0, leaf), ...ends)).subarray(0, ELEMENT_LENGTH);
+  return keccak_256(concat(parameter, treeTweak(0, leaf), ...ends));
 }
 
 /** Construction 1 node at level 1 or above; level 0 holds leaves. */
 export function node(parameter: Uint8Array, level: number, index: number, left: Uint8Array, right: Uint8Array): Uint8Array {
   if (!Number.isInteger(level) || level < 1 || level > 255) throw new RangeError('level 0 holds leaves');
-  return keccak_256(concat(parameter, treeTweak(level, index), left, right)).subarray(0, ELEMENT_LENGTH);
+  return keccak_256(concat(parameter, treeTweak(level, index), left, right));
 }
 
 /** The leaf a one-time signature `(salt, elements)` at `leaf` commits to for
