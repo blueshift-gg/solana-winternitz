@@ -4,7 +4,7 @@ use solana_account_info::AccountInfo;
 use solana_program_entrypoint::entrypoint;
 use solana_program_error::{ProgramError, ProgramResult};
 use solana_pubkey::Pubkey;
-use solana_winternitz::{MESSAGE_LEN, PUBLIC_KEY_LEN, Signature, VerifyingKey};
+use solana_winternitz::{MESSAGE_LEN, PUBLIC_KEY_LEN, VerifyingKey};
 
 entrypoint!(process_instruction);
 
@@ -31,13 +31,12 @@ fn process_instruction(id: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> Pr
     }
 }
 
-// [0][public key: 41]. Allocate with the System Program first.
+// [0][public key: 50]. Allocate with the System Program first.
 fn create(account: &AccountInfo, data: &[u8]) -> ProgramResult {
     if !account.is_signer {
         return Err(ProgramError::MissingRequiredSignature);
     }
-    let key =
-        VerifyingKey::ref_from_bytes(data).map_err(|_| ProgramError::InvalidInstructionData)?;
+    let key = VerifyingKey::try_from(data).map_err(|_| ProgramError::InvalidInstructionData)?;
     let mut bytes = account.try_borrow_mut_data()?;
     if bytes[0] != 0 {
         return Err(ProgramError::AccountAlreadyInitialized);
@@ -47,13 +46,11 @@ fn create(account: &AccountInfo, data: &[u8]) -> ProgramResult {
     Ok(())
 }
 
-// [1][digest: 32][signature: 849]. A key verifies once, then is spent.
+// [1][digest: 32][signature: 1177]. A key verifies once, then is spent.
 fn verify(account: &AccountInfo, data: &[u8]) -> ProgramResult {
     let (digest, signature) = data
         .split_first_chunk::<MESSAGE_LEN>()
         .ok_or(ProgramError::InvalidInstructionData)?;
-    let signature =
-        Signature::ref_from_bytes(signature).map_err(|_| ProgramError::InvalidInstructionData)?;
     let mut bytes = account.try_borrow_mut_data()?;
     match bytes[0] {
         0 => return Err(ProgramError::UninitializedAccount),
@@ -61,10 +58,13 @@ fn verify(account: &AccountInfo, data: &[u8]) -> ProgramResult {
         SPENT => return Err(ProgramError::Custom(2)),
         _ => return Err(ProgramError::InvalidAccountData),
     }
-    VerifyingKey::ref_from_bytes(&bytes[1..])
+    VerifyingKey::try_from(&bytes[1..])
         .map_err(|_| ProgramError::InvalidAccountData)?
         .verify(digest, signature)
-        .map_err(|_| ProgramError::Custom(1))?;
+        .map_err(|error| match error {
+            solana_winternitz::Error::InvalidLength => ProgramError::InvalidInstructionData,
+            solana_winternitz::Error::InvalidSignature => ProgramError::Custom(1),
+        })?;
     bytes[0] = SPENT;
     Ok(())
 }

@@ -1,0 +1,54 @@
+name: fv
+on:
+  pull_request:
+  schedule:
+    - cron: "0 3 * * *"
+jobs:
+  fv:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: formal
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          submodules: recursive
+      - name: Sandbox for lake comparator and lake check
+        run: |
+          sudo apt-get install -y bubblewrap
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Lean
+        run: |
+          curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - uses: actions/cache@v4
+        with:
+          path: formal/.lake
+          key: lake-${{ hashFiles('formal/lean-toolchain', 'formal/lake-manifest.json') }}
+      - run: python3 fv_init.py .. --check
+      - run: lake exe cache get && lake build
+      - run: lake comparator
+        if: github.event_name != 'schedule'
+      - run: lake comparator --paranoid
+        if: github.event_name == 'schedule'
+      - run: lake build Claims && lake env lean --run fv_witness.lean
+      - run: lake env lean --run fv_axioms.lean
+  extract:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/aeneas
+            ~/.opam
+          key: aeneas-d86aa34c75fd036ac139eb6e65da1cacc5492d0f
+      - run: bash formal/install-aeneas.sh d86aa34c75fd036ac139eb6e65da1cacc5492d0f ~/aeneas
+      - run: AENEAS=~/aeneas formal/extract.sh
+      # Untracked files count: a new generated file is a diff too.
+      - run: git status --porcelain -- formal/Spec | tee /dev/stderr | (! grep -q .)

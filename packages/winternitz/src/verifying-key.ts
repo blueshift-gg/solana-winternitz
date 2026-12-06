@@ -1,16 +1,15 @@
-import { bytes, PUBLIC_KEY_LEN, MESSAGE_LEN, SALT_LENGTH, ELEMENT_LENGTH, leaf, equal } from './core.js';
+import { bytes, PUBLIC_KEY_LEN, MESSAGE_LEN, SALT_LENGTH, SIGNATURE_LEN, ELEMENT_LENGTH, leaf, equal } from './core.js';
 import { CryptoError } from './error.js';
-import { Signature } from './signature.js';
 
-/** `leaf || P`, 41 bytes. */
+/** `leaf || P`, 50 bytes. */
 export class VerifyingKey {
   static readonly BYTE_LEN = PUBLIC_KEY_LEN;
 
-  /** Verify a one-time signature over an application-supplied 32-byte digest. Records no usage state. */
-  verify(message: Uint8Array, signature: Signature): void {
+  /** Verify a one-time signature, `salt ‖ elements` of 1,177 bytes, over an
+   * application-supplied 32-byte digest. Records no usage state. */
+  verify(message: Uint8Array, signature: Uint8Array): void {
+    const encoded = bytes(signature, SIGNATURE_LEN, 'signature');
     const digest = bytes(message, MESSAGE_LEN, 'message');
-    if (!(signature instanceof Signature)) throw new CryptoError('InvalidSignature');
-    const encoded = signature.toBytes();
     const committed = leaf(this.#bytes.subarray(ELEMENT_LENGTH), 0, encoded.subarray(0, SALT_LENGTH), encoded.subarray(SALT_LENGTH), digest);
     if (!committed || !equal(committed, this.#bytes.subarray(0, ELEMENT_LENGTH))) throw new CryptoError('InvalidSignature');
   }

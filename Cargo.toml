@@ -1,9 +1,9 @@
 [package]
 name = "solana-winternitz"
 authors = ["L0STE"]
-description = "Post-quantum one-time signatures for Solana programs: DKKW25 target-sum Winternitz with Keccak-256, verified with the sol_keccak256 syscall"
+description = "Post-quantum one-time signatures for Solana programs: Winternitz over the hash and encoding you choose, target sum by default, verified with syscalls"
 license = "MIT"
-version = "0.3.0"
+version = "0.4.0"
 edition = "2024"
 rust-version = "1.89"
 repository = "https://github.com/blueshift-gg/solana-winternitz"
@@ -15,18 +15,19 @@ include = ["/src", "/tests", "/LICENSE", "/README.md"]
 default = []
 # Host-only signing: secrets cannot be kept private on-chain.
 sign = ["dep:getrandom"]
-# Enable the static-syscall ABI when the toolchain omits its target feature.
-static-syscalls = []
 
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = [
     'cfg(target_os, values("solana"))',
-    'cfg(target_feature, values("static-syscalls"))',
 ] }
 
-# Host Keccak-256. Never compiled for the Solana target, where it is a syscall.
+[target.'cfg(target_os = "solana")'.dependencies]
+solana-define-syscall = "5"
+
+# Host hashes. Never compiled for the Solana target, where they are syscalls.
 [target.'cfg(not(target_os = "solana"))'.dependencies]
 sha3 = { version = "0.10", default-features = false }
+sha2 = { version = "0.10", default-features = false }
 getrandom = { version = "0.3", optional = true }
 
 [dev-dependencies]
@@ -41,4 +42,8 @@ default-members = ["."]
 [profile.release]
 lto = "fat"
 codegen-units = 1
+opt-level = 3
+
+# Tests search about 2^20 salts for each signature.
+[profile.dev]
 opt-level = 3
