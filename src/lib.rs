@@ -7,7 +7,6 @@ pub use encoding::{Checksum, Encoding, SALT_LEN, TARGET_SUM, TargetSum};
 mod hash;
 pub use hash::{Hash, Keccak256, Sha256};
 pub mod primitives;
-mod syscalls;
 
 #[cfg(all(any(feature = "sign", test), not(target_os = "solana")))]
 extern crate std;

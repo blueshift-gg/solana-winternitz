@@ -67,13 +67,13 @@ def encoding.TargetSum (T : Std.U16) := Unit
 def encoding.Checksum (W : Std.U8) := Unit
 
 /-- [solana_winternitz::generic::VerifyingKey]
-    Source: 'src/lib.rs', lines 72:4-72:77
+    Source: 'src/lib.rs', lines 71:4-71:77
     Visibility: public -/
 def generic.VerifyingKey (H : Type _) (E : Type _) :=
   Array Std.U8 50#usize × core.marker.PhantomData (H × E)
 
 /-- [solana_winternitz::Error]
-    Source: 'src/lib.rs', lines 46:0-52:1
+    Source: 'src/lib.rs', lines 45:0-51:1
     Visibility: public -/
 @[discriminant isize]
 inductive Error where
@@ -81,7 +81,7 @@ inductive Error where
 | InvalidLength : Error
 
 /-- [solana_winternitz::generic::{impl core::convert::TryFrom<&'_0 [u8], solana_winternitz::Error> for solana_winternitz::generic::VerifyingKey<H, E>}::try_from::{closure}]
-    Source: 'src/lib.rs', lines 93:41-93:65 -/
+    Source: 'src/lib.rs', lines 92:41-92:65 -/
 @[reducible]
 def generic.TryFromVerifyingKeyShared0SliceU8Error.try_from.closure (H :
   Type _) (E : Type _) :=

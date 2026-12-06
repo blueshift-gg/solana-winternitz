@@ -8,7 +8,6 @@ use crate::{
     Encoding, Error, Keccak256, MESSAGE_LEN, PARAMETER_LEN, PUBLIC_KEY_LEN, SALT_LEN,
     SIGNATURE_LEN, SigningKey, TARGET_SUM, TargetSum, VerifyingKey,
     primitives::{self, ELEMENT_LEN, Node, ROLE_CHAIN, ROLE_MESSAGE, ROLE_TREE},
-    syscalls,
 };
 
 /// The default encoding and its dimensions.
@@ -209,15 +208,6 @@ fn hash_is_keccak_256() {
         to_hex(&<Keccak256 as crate::Hash>::hashv(&[b"a", b"bc"])),
         "4e03657aea45a94fc7d47ba826c8d667c0d1e6e33a64a036ec44f58fa12d6c45"
     );
-}
-
-/// `sys_hash` is agave's murmur3: `sol_sha256` per solana-define-syscall,
-/// `sol_sha512` per solana-ecvrf. `sol_keccak256`'s id is what the SBPF
-/// test exercises.
-#[test]
-fn syscall_ids_match_published_values() {
-    assert_eq!(syscalls::sys_hash("sol_sha256"), 0x11f49d86);
-    assert_eq!(syscalls::sys_hash("sol_sha512"), 0x9229cdcc);
 }
 
 /// `solana-xmss` relies on these: leaves and nodes share the tree role, with

@@ -69,7 +69,7 @@ cd formal && lake exe cache get && lake build
 | `Spec/Bridge.lean` | 86 | what "a Rust hash computes `H`" and "a Rust encoding is `E`" mean; the hash inputs of claim 8 |
 | `Claims/SolanaWinternitz.lean` | 174 | the claims |
 | `Spec/Extracted/SolanaWinternitz/{Funs,Types}External.lean` | 46, 12 | models of four `core` functions (slice equality, `then_some`, `Option`'s `?`) and the opaque `Keccak256` type |
-| `src/hash.rs`, `src/syscalls.rs` | 53, 90 | outside the claims: they hold for any `Hash`. That `Keccak256` and `Sha256` compute Keccak-256 and SHA-256 (an `unsafe` syscall on chain, RustCrypto on the host) is trusted |
+| `src/hash.rs`, `solana-define-syscall` | 53, — | outside the claims: they hold for any `Hash`. That `Keccak256` and `Sha256` compute Keccak-256 and SHA-256 (an `unsafe` syscall on chain, declared by Anza's `solana-define-syscall`; RustCrypto on the host) is trusted |
 | Aeneas's Lean models of `core` (`copy_from_slice`, `split_at_mut`, `to_le_bytes`, `to_be_bytes`, slice-to-array `try_from`, `Range::next`, indexing) | — | part of the Aeneas library at the pinned commit |
 | Lean compiler and interpreter | — | run the `#guard` vector checks; the kernel checks the pieces and every proof |
 | Charon `9e193f0317dacc822cc864c1798b117c70dcf7df`, Aeneas `d86aa34c75fd036ac139eb6e65da1cacc5492d0f` | — | translate Rust to Lean; the extracted code is run on the crate's vectors |

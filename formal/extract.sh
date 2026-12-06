@@ -10,11 +10,11 @@ root=$(cd "$(dirname "$0")/.." && pwd); dest=${1:-$root/formal}
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 
 # The whole verify-only crate (no `sign` feature). The hash implementations and the
-# syscall declarations stay opaque: the code is generic over `Hash`, and so are the claims.
+# syscalls behind them stay opaque: the code is generic over `Hash`, and so are the claims.
 # Left out of `generic`: `VerifyingKey`'s derived impls, which need `PhantomData` and
 # formatter models Aeneas's library lacks.
 (cd "$root" && "$AENEAS/charon/bin/charon" cargo --preset=aeneas \
-  --opaque 'solana_winternitz::hash' --opaque 'solana_winternitz::syscalls' \
+  --opaque 'solana_winternitz::hash' \
   --exclude 'solana_winternitz::generic::{impl core::clone::Clone for _}' \
   --exclude 'solana_winternitz::generic::{impl core::marker::Copy for _}' \
   --exclude 'solana_winternitz::generic::{impl core::marker::StructuralPartialEq for _}' \

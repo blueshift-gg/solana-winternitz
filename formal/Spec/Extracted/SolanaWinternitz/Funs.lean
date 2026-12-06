@@ -719,23 +719,23 @@ impl_def encoding.Checksum8.Insts.Solana_winternitzEncodingEncodingArrayU834 :
 }
 
 /-- [solana_winternitz::PARAMETER_LEN]
-    Source: 'src/lib.rs', lines 29:0-29:36
+    Source: 'src/lib.rs', lines 28:0-28:36
     Visibility: public -/
 @[global_simps, irreducible] def PARAMETER_LEN : Std.Usize := 18#usize
 
 /-- [solana_winternitz::PUBLIC_KEY_LEN]
-    Source: 'src/lib.rs', lines 31:0-31:62
+    Source: 'src/lib.rs', lines 30:0-30:62
     Visibility: public -/
 @[global_simps, irreducible]
 def PUBLIC_KEY_LEN : Result Std.Usize := primitives.ELEMENT_LEN + PARAMETER_LEN
 
 /-- [solana_winternitz::MESSAGE_LEN]
-    Source: 'src/lib.rs', lines 33:0-33:34
+    Source: 'src/lib.rs', lines 32:0-32:34
     Visibility: public -/
 @[global_simps, irreducible] def MESSAGE_LEN : Std.Usize := 32#usize
 
 /-- [solana_winternitz::SIGNATURE_LEN]
-    Source: 'src/lib.rs', lines 35:0-35:84
+    Source: 'src/lib.rs', lines 34:0-34:84
     Visibility: public -/
 @[global_simps, irreducible]
 def SIGNATURE_LEN : Result Std.Usize :=
@@ -744,27 +744,27 @@ def SIGNATURE_LEN : Result Std.Usize :=
     388#u16)
 
 /-- [solana_winternitz::{impl core::clone::Clone for solana_winternitz::Error}::clone]:
-    Source: 'src/lib.rs', lines 45:9-45:14
+    Source: 'src/lib.rs', lines 44:9-44:14
     Visibility: public -/
 def Error.Insts.CoreCloneClone.clone (self : Error) : Result Error := do
   ok self
 
 /-- Trait implementation: [solana_winternitz::{impl core::clone::Clone for solana_winternitz::Error}]
-    Source: 'src/lib.rs', lines 45:9-45:14 -/
+    Source: 'src/lib.rs', lines 44:9-44:14 -/
 @[reducible]
 def Error.Insts.CoreCloneClone : core.clone.Clone Error := {
   clone := Error.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [solana_winternitz::{impl core::marker::Copy for solana_winternitz::Error}]
-    Source: 'src/lib.rs', lines 45:16-45:20 -/
+    Source: 'src/lib.rs', lines 44:16-44:20 -/
 @[reducible]
 def Error.Insts.CoreMarkerCopy : core.marker.Copy Error := {
   cloneInst := Error.Insts.CoreCloneClone
 }
 
 /-- [solana_winternitz::{impl core::fmt::Debug for solana_winternitz::Error}::fmt]:
-    Source: 'src/lib.rs', lines 45:22-45:27
+    Source: 'src/lib.rs', lines 44:22-44:27
     Visibility: public -/
 def Error.Insts.CoreFmtDebug.fmt
   (self : Error) (f : core.fmt.Formatter) :
@@ -777,21 +777,21 @@ def Error.Insts.CoreFmtDebug.fmt
     core.fmt.Formatter.write_str f (toStr "InvalidLength")
 
 /-- Trait implementation: [solana_winternitz::{impl core::fmt::Debug for solana_winternitz::Error}]
-    Source: 'src/lib.rs', lines 45:22-45:27 -/
+    Source: 'src/lib.rs', lines 44:22-44:27 -/
 @[reducible]
 def Error.Insts.CoreFmtDebug : core.fmt.Debug Error := {
   fmt := Error.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [solana_winternitz::{impl core::marker::StructuralPartialEq for solana_winternitz::Error}]
-    Source: 'src/lib.rs', lines 45:29-45:38 -/
+    Source: 'src/lib.rs', lines 44:29-44:38 -/
 @[reducible]
 def Error.Insts.CoreMarkerStructuralPartialEq : core.marker.StructuralPartialEq
   Error := {
 }
 
 /-- [solana_winternitz::{impl core::cmp::PartialEq<solana_winternitz::Error> for solana_winternitz::Error}::eq]:
-    Source: 'src/lib.rs', lines 45:29-45:38
+    Source: 'src/lib.rs', lines 44:29-44:38
     Visibility: public -/
 def Error.Insts.CoreCmpPartialEqError.eq
   (self : Error) (other : Error) : Result Bool := do
@@ -800,14 +800,14 @@ def Error.Insts.CoreCmpPartialEqError.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [solana_winternitz::{impl core::cmp::PartialEq<solana_winternitz::Error> for solana_winternitz::Error}]
-    Source: 'src/lib.rs', lines 45:29-45:38 -/
+    Source: 'src/lib.rs', lines 44:29-44:38 -/
 @[reducible]
 def Error.Insts.CoreCmpPartialEqError : core.cmp.PartialEq Error Error := {
   eq := Error.Insts.CoreCmpPartialEqError.eq
 }
 
 /-- Trait implementation: [solana_winternitz::{impl core::cmp::Eq for solana_winternitz::Error}]
-    Source: 'src/lib.rs', lines 45:40-45:42 -/
+    Source: 'src/lib.rs', lines 44:40-44:42 -/
 @[reducible]
 impl_def Error.Insts.CoreCmpEq : core.cmp.Eq Error := {
   partialEqInst := Error.Insts.CoreCmpPartialEqError
@@ -816,7 +816,7 @@ impl_def Error.Insts.CoreCmpEq : core.cmp.Eq Error := {
 }
 
 /-- [solana_winternitz::{impl core::fmt::Display for solana_winternitz::Error}::fmt]:
-    Source: 'src/lib.rs', lines 55:4-60:5
+    Source: 'src/lib.rs', lines 54:4-59:5
     Visibility: public -/
 def Error.Insts.CoreFmtDisplay.fmt
   (self : Error) (f : core.fmt.Formatter) :
@@ -830,14 +830,14 @@ def Error.Insts.CoreFmtDisplay.fmt
       "an encoded value has the wrong length")
 
 /-- Trait implementation: [solana_winternitz::{impl core::fmt::Display for solana_winternitz::Error}]
-    Source: 'src/lib.rs', lines 54:0-61:1 -/
+    Source: 'src/lib.rs', lines 53:0-60:1 -/
 @[reducible]
 def Error.Insts.CoreFmtDisplay : core.fmt.Display Error := {
   fmt := Error.Insts.CoreFmtDisplay.fmt
 }
 
 /-- Trait implementation: [solana_winternitz::{impl core::error::Error for solana_winternitz::Error}]
-    Source: 'src/lib.rs', lines 62:0-62:36 -/
+    Source: 'src/lib.rs', lines 61:0-61:36 -/
 @[reducible]
 def Error.Insts.CoreErrorError : core.error.Error Error := {
   fmtDebugInst := Error.Insts.CoreFmtDebug
@@ -845,7 +845,7 @@ def Error.Insts.CoreErrorError : core.error.Error Error := {
 }
 
 /-- [solana_winternitz::generic::{solana_winternitz::generic::VerifyingKey<H, E>}::as_bytes]:
-    Source: 'src/lib.rs', lines 76:8-78:9
+    Source: 'src/lib.rs', lines 75:8-77:9
     Visibility: public -/
 def generic.VerifyingKey.as_bytes
   {H : Type _} {E : Type _} (self : generic.VerifyingKey H E) :
@@ -855,7 +855,7 @@ def generic.VerifyingKey.as_bytes
   ok a
 
 /-- [solana_winternitz::generic::{impl core::convert::From<[u8; 50usize]> for solana_winternitz::generic::VerifyingKey<H, E>}::from]:
-    Source: 'src/lib.rs', lines 83:8-85:9
+    Source: 'src/lib.rs', lines 82:8-84:9
     Visibility: public -/
 def generic.VerifyingKey.Insts.CoreConvertFromArrayU850.from
   (H : Type _) (E : Type _) (bytes : Array Std.U8 50#usize) :
@@ -864,7 +864,7 @@ def generic.VerifyingKey.Insts.CoreConvertFromArrayU850.from
   ok (bytes, ())
 
 /-- Trait implementation: [solana_winternitz::generic::{impl core::convert::From<[u8; 50usize]> for solana_winternitz::generic::VerifyingKey<H, E>}]
-    Source: 'src/lib.rs', lines 81:4-86:5 -/
+    Source: 'src/lib.rs', lines 80:4-85:5 -/
 @[reducible]
 def generic.VerifyingKey.Insts.CoreConvertFromArrayU850 (H : Type _) (E :
   Type _) : core.convert.From (generic.VerifyingKey H E) (Array Std.U8
@@ -873,7 +873,7 @@ def generic.VerifyingKey.Insts.CoreConvertFromArrayU850 (H : Type _) (E :
 }
 
 /-- [solana_winternitz::generic::{impl core::convert::TryFrom<&'_0 [u8], solana_winternitz::Error> for solana_winternitz::generic::VerifyingKey<H, E>}::try_from::{impl core::ops::function::FnOnce<(core::array::TryFromSliceError,), solana_winternitz::Error> for solana_winternitz::generic::{impl core::convert::TryFrom<&'_0 [u8], solana_winternitz::Error> for solana_winternitz::generic::VerifyingKey<H, E>}::try_from::{closure}<'_0, H, E>}::call_once]:
-    Source: 'src/lib.rs', lines 93:41-93:65 -/
+    Source: 'src/lib.rs', lines 92:41-92:65 -/
 def
   generic.TryFromVerifyingKeyShared0SliceU8Error.try_from.closure.Insts.CoreOpsFunctionFnOnceTupleTryFromSliceErrorError.call_once
   {H : Type _} {E : Type _}
@@ -884,7 +884,7 @@ def
   ok Error.InvalidLength
 
 /-- Trait implementation: [solana_winternitz::generic::{impl core::convert::TryFrom<&'_0 [u8], solana_winternitz::Error> for solana_winternitz::generic::VerifyingKey<H, E>}::try_from::{impl core::ops::function::FnOnce<(core::array::TryFromSliceError,), solana_winternitz::Error> for solana_winternitz::generic::{impl core::convert::TryFrom<&'_0 [u8], solana_winternitz::Error> for solana_winternitz::generic::VerifyingKey<H, E>}::try_from::{closure}<'_0, H, E>}]
-    Source: 'src/lib.rs', lines 93:41-93:65 -/
+    Source: 'src/lib.rs', lines 92:41-92:65 -/
 @[reducible]
 def
   generic.TryFromVerifyingKeyShared0SliceU8Error.try_from.closure.Insts.CoreOpsFunctionFnOnceTupleTryFromSliceErrorError
@@ -896,7 +896,7 @@ def
 }
 
 /-- [solana_winternitz::generic::{impl core::convert::TryFrom<&'_0 [u8], solana_winternitz::Error> for solana_winternitz::generic::VerifyingKey<H, E>}::try_from]:
-    Source: 'src/lib.rs', lines 91:8-96:9
+    Source: 'src/lib.rs', lines 90:8-95:9
     Visibility: public -/
 def generic.VerifyingKey.Insts.CoreConvertTryFromShared0SliceU8Error.try_from
   (H : Type _) (E : Type _) (bytes : Slice Std.U8) :
@@ -917,7 +917,7 @@ def generic.VerifyingKey.Insts.CoreConvertTryFromShared0SliceU8Error.try_from
       (generic.VerifyingKey H E) (core.convert.FromSame Error) residual
 
 /-- Trait implementation: [solana_winternitz::generic::{impl core::convert::TryFrom<&'_0 [u8], solana_winternitz::Error> for solana_winternitz::generic::VerifyingKey<H, E>}]
-    Source: 'src/lib.rs', lines 88:4-97:5 -/
+    Source: 'src/lib.rs', lines 87:4-96:5 -/
 @[reducible]
 def generic.VerifyingKey.Insts.CoreConvertTryFromShared0SliceU8Error (H :
   Type _) (E : Type _) : core.convert.TryFrom (generic.VerifyingKey H E) (Slice
@@ -1214,7 +1214,7 @@ def primitives.leaf
       (Array Std.U8 32#usize) residual
 
 /-- [solana_winternitz::generic::{solana_winternitz::generic::VerifyingKey<H, E>}::parameter]:
-    Source: 'src/lib.rs', lines 117:8-119:9
+    Source: 'src/lib.rs', lines 116:8-118:9
     Visibility: public -/
 def generic.VerifyingKey.parameter
   {H : Type _} {E : Type _} {Clause1_Codeword : Type _} (hashHashInst :
@@ -1231,7 +1231,7 @@ def generic.VerifyingKey.parameter
   core.result.Result.unwrap core.fmt.DebugTryFromSliceError r
 
 /-- [solana_winternitz::generic::{solana_winternitz::generic::VerifyingKey<H, E>}::verify]:
-    Source: 'src/lib.rs', lines 104:8-113:9
+    Source: 'src/lib.rs', lines 103:8-112:9
     Visibility: public -/
 def generic.VerifyingKey.verify
   {H : Type _} {E : Type _} {Clause1_Codeword : Type _} (hashHashInst :

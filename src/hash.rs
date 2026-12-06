@@ -27,7 +27,7 @@ macro_rules! hash {
                 // `data`, which is how `&[&[u8]]` is laid out on this target, and writes
                 // exactly 32 bytes to `out` before returning, so `out` is initialized.
                 unsafe {
-                    crate::syscalls::$syscall(
+                    solana_define_syscall::definitions::$syscall(
                         data as *const _ as *const u8,
                         data.len() as u64,
                         out.as_mut_ptr() as *mut u8,
