@@ -1,67 +1,48 @@
 import Spec.Extracted.SolanaWinternitz.Funs
 import Spec.Winternitz
 import Spec.Bridge
-open Aeneas Aeneas.Std Result Spec.Bridge Spec.Winternitz Spec.Keccak solana_winternitz
+open Aeneas Aeneas.Std Result Spec.Bridge Spec.Winternitz solana_winternitz
 
-/-! Correspondence lemmas for `solana_winternitz`: each extracted function against its spec. -/
+/-! Correspondence lemmas for `solana_winternitz`: each extracted function against its spec,
+over any hash instance that models some `H`. -/
 
 namespace SolanaWinternitz
 
-/-! ## Keccak-256 returns 32 bytes -/
-
-theorem build_length (f : Nat → Nat → UInt64) : (build f).length = 25 := by simp [build]
-
-theorem keccakF_length (a : List UInt64) (h : a.length = 25) : (keccakF a).length = 25 := by
-  unfold keccakF
-  generalize List.range 24 = l
-  induction l generalizing a with
-  | nil => simpa
-  | cons r l ih => exact ih _ (by simp [round, iota, build_length])
-
-theorem absorb_length (n : Nat) (m : List UInt8) (a : List UInt64) (h : a.length = 25) :
-    (absorb n m a).length = 25 := by
-  induction n generalizing m a with
-  | zero => simpa [absorb]
-  | succ n ih => exact ih _ _ (by simp [absorbBlock, keccakF_length])
-
-theorem keccak256_length (m : List UInt8) : (keccak256 m).length = 32 := by
-  simp [keccak256, bytesOfLane, absorb_length]
-
-/-! ## The hash model -/
-
-/-- A `U8` list as octets (the list form of `Spec.Bridge.octets`). -/
-def oct (l : List U8) : List UInt8 := l.map fun b => UInt8.ofBitVec b.bv
+/-! ## Octets -/
 
 theorem ofBitVec_inj {a b : U8} (h : UInt8.ofBitVec a.bv = UInt8.ofBitVec b.bv) : a = b := by
   have : a.bv = b.bv := congrArg UInt8.toBitVec h
   cases a; cases b; simp_all
 
-theorem oct_inj {l m : List U8} (h : oct l = oct m) : l = m := by
+theorem bytes_inj {l m : List U8} (h : bytes l = bytes m) : l = m := by
   induction l generalizing m with
-  | nil => cases m <;> simp_all [oct]
+  | nil => cases m <;> simp_all [bytes]
   | cons a l ih =>
     cases m with
-    | nil => simp [oct] at h
+    | nil => simp [bytes] at h
     | cons b m =>
-      simp only [oct, List.map_cons, List.cons.injEq] at h
-      rw [ih (by simpa [oct] using h.2), ofBitVec_inj h.1]
+      simp only [bytes, List.map_cons, List.cons.injEq] at h
+      rw [ih (by simpa [bytes] using h.2), ofBitVec_inj h.1]
 
-@[simp] theorem oct_nil : oct [] = [] := rfl
-@[simp] theorem oct_cons (a : U8) (l : List U8) : oct (a :: l) = UInt8.ofNat a.val :: oct l := by
-  simp only [oct, List.map_cons, List.cons.injEq, and_true]
+@[simp] theorem bytes_nil : bytes [] = [] := rfl
+@[simp] theorem bytes_cons (a : U8) (l : List U8) :
+    bytes (a :: l) = UInt8.ofNat a.val :: bytes l := by
+  simp only [bytes, List.map_cons, List.cons.injEq, and_true]
   apply UInt8.toNat_inj.1; simp
-@[simp] theorem oct_length (l : List U8) : (oct l).length = l.length := by simp [oct]
-@[simp] theorem oct_append (l m : List U8) : oct (l ++ m) = oct l ++ oct m := by simp [oct]
-theorem oct_take (n : Nat) (l : List U8) : oct (l.take n) = (oct l).take n := by simp [oct, List.map_take]
-theorem oct_drop (n : Nat) (l : List U8) : oct (l.drop n) = (oct l).drop n := by simp [oct, List.map_drop]
-theorem octets_eq {N : Usize} (a : Array U8 N) : octets a = oct a.val := rfl
+@[simp] theorem bytes_length (l : List U8) : (bytes l).length = l.length := by simp [bytes]
+@[simp] theorem bytes_append (l m : List U8) : bytes (l ++ m) = bytes l ++ bytes m := by
+  simp [bytes]
+theorem bytes_take (n : Nat) (l : List U8) : bytes (l.take n) = (bytes l).take n := by
+  simp [bytes, List.map_take]
+theorem bytes_drop (n : Nat) (l : List U8) : bytes (l.drop n) = (bytes l).drop n := by
+  simp [bytes, List.map_drop]
+theorem octets_eq {N : Usize} (a : Array U8 N) : octets a = bytes a.val := rfl
 
-@[step]
-theorem hashv_spec (data : Slice (Slice U8)) :
-    hash.hashv data ⦃ a => oct a.val = keccak256 (data.val.flatMap fun s => oct s.val) ⦄ := by
-  unfold hash.hashv
-  simp only [keccak256_length, List.length_map]
-  simp [oct, Array.from_val, List.map_map, Function.comp_def]
+theorem bytes_set (l : List U8) (i : Nat) (v : U8) :
+    bytes (l.set i v) = (bytes l).set i (UInt8.ofNat v.val) := by
+  simp only [bytes, List.map_set]
+  congr 1
+  apply UInt8.toNat_inj.1; simp
 
 theorem toLEBytes32 (b : BitVec 32) : b.toLEBytes =
     [b.setWidth 8, (b >>> 8).setWidth 8, (b >>> 16).setWidth 8, (b >>> 24).setWidth 8] := by
@@ -74,16 +55,16 @@ theorem toLEBytes32 (b : BitVec 32) : b.toLEBytes =
   refine ⟨?_, ?_, ?_⟩ <;> apply BitVec.eq_of_toNat_eq <;>
     simp [Nat.shiftRight_eq_div_pow] <;> omega
 
-theorem le32_spec (x : U32) : oct (x.bv.toLEBytes.map UScalar.mk) = le32 x.val := by
+theorem le32_spec (x : U32) : bytes (x.bv.toLEBytes.map UScalar.mk) = le32 x.val := by
   have hx : x.val = x.bv.toNat := rfl
   rw [toLEBytes32]
-  simp only [oct, le32, be32, hx, List.map_cons, List.map_nil, List.reverse_cons,
+  simp only [bytes, le32, be32, hx, List.map_cons, List.map_nil, List.reverse_cons,
     List.reverse_nil, List.nil_append, List.cons_append, List.cons.injEq, and_true]
   refine ⟨?_, ?_, ?_, ?_⟩ <;> apply UInt8.toNat_inj.1 <;> simp <;> omega
 
-theorem be32_spec (x : U32) : oct (x.bv.toBEBytes.map UScalar.mk) = be32 x.val := by
+theorem be32_spec (x : U32) : bytes (x.bv.toBEBytes.map UScalar.mk) = be32 x.val := by
   have := le32_spec x
-  simp only [BitVec.toBEBytes, oct, le32, List.map_reverse] at *
+  simp only [BitVec.toBEBytes, bytes, le32, List.map_reverse] at *
   rw [this, List.reverse_reverse]
 
 theorem setSlice_eq {α} (s : List α) (i : Nat) (s' : List α) (h : i + s'.length ≤ s.length) :
@@ -91,462 +72,13 @@ theorem setSlice_eq {α} (s : List α) (i : Nat) (s' : List α) (h : i + s'.leng
   have : min s'.length (s.length - i) = s'.length := by omega
   simp [List.setSlice!, this]
 
-@[step]
-theorem tree_tweak_spec (level : U8) (index : U32) :
-    primitives.tree_tweak level index
-      ⦃ a => oct a.val = [1, UInt8.ofNat level.val] ++ be32 index.val ⦄ := by
-  unfold primitives.tree_tweak
-  step*
-  have ha : oct a.val = be32 index.val := by rw [a_post]; exact be32_spec index
-  have hl : a.val.length = 4 := by simp
-  simp only [s_post2, s2_post, s1_post]
-  rw [setSlice_eq _ _ _ (by simp [hl])]
-  simp [hl, ha, primitives.ROLE_TREE]
+/-! ## The hash -/
 
-@[step]
-theorem node_spec (p : Array U8 18#usize) (level : U8) (index : U32)
-    (left right : Array U8 23#usize) (hlevel : level.val ≠ 0) :
-    primitives.node p level index left right
-      ⦃ n => oct n.val = node (oct p.val) level.val index.val (oct left.val) (oct right.val) ⦄ := by
-  unfold primitives.node
-  step*
-  · simp [primitives.ELEMENT_LEN]
-  · cases r <;> simp_all [primitives.ELEMENT_LEN]
-  · rename_i hr
-    subst r_post
-    simp only at hr
-    rw [hr.1, s5_post]
-    simp only [node, trunc, treeInput, elementLen, primitives.ELEMENT_LEN, List.slice]
-    simp [oct_take, a1_post, s4_post, s_post, s1_post, s2_post, s3_post, a_post]
-
-theorem flatMap_val_length {N : Usize} (l : List (Array U8 N)) :
-    (l.flatMap Array.val).length = l.length * N.val := by
-  induction l with
-  | nil => simp
-  | cons a l ih => simp [ih, Nat.add_mul, Nat.add_comm]
-
-@[step]
-theorem as_flattened_spec {N : Usize} (s : Slice (Array U8 N))
-    (h : s.val.length * N.val ≤ Usize.max) :
-    core.slice.SliceArray.as_flattened s ⦃ r => r.val = s.val.flatMap Array.val ⦄ := by
-  unfold core.slice.SliceArray.as_flattened
-  simp [h]
-
-theorem oct_flatMap {N : Usize} (l : List (Array U8 N)) :
-    oct (l.flatMap Array.val) = (l.map fun e => oct e.val).flatten := by
-  induction l with
-  | nil => simp
-  | cons a l ih => simp [ih]
-
-@[step]
-theorem leaf_hash_spec (p : Slice U8) (leaf : U32) (ends : Array (Array U8 23#usize) 36#usize) :
-    primitives.leaf_hash p leaf ends
-      ⦃ n => oct n.val = leafHash (oct p.val) leaf.val (ends.val.map fun e => oct e.val) ⦄ := by
-  unfold primitives.leaf_hash
-  step*
-  · simp [primitives.ELEMENT_LEN]
-  · cases r <;> simp_all [primitives.ELEMENT_LEN]
-  · rename_i hr
-    subst r_post
-    simp only at hr
-    rw [hr.1, s4_post]
-    simp only [leafHash, trunc, treeInput, elementLen, primitives.ELEMENT_LEN, List.slice]
-    simp [oct_take, a1_post, s3_post, s_post, s1_post, s2_post, a_post, oct_flatMap]
-
-@[step]
-theorem try_from_shared_spec {T : Type} (N : Usize) (s : Slice T) (h : s.val.length = N.val) :
-    core.array.TryFromSharedArraySlice.try_from N s ⦃ r => ∃ a, r = .Ok a ∧ a.val = s.val ⦄ := by
-  have hl : s.len = N := UScalar.eq_of_val_eq (by simpa using h)
-  simp [core.array.TryFromSharedArraySlice.try_from, hl]
-
-/-! ## Chains -/
-
--- `TWEAK` is extracted as `PARAMETER_LEN` here and as the literal in solana-xmss's copy.
-set_option linter.unusedSimpArgs false in
-@[simp] theorem tweak_eq : primitives.Chain.TWEAK = 18#usize := by
-  simp [primitives.Chain.TWEAK, PARAMETER_LEN]
-@[simp] theorem element_len_eq : primitives.ELEMENT_LEN = 23#usize := by
-  simp [primitives.ELEMENT_LEN]
-@[step] theorem index_spec : primitives.Chain.INDEX ⦃ i => i.val = 23 ⦄ := by
-  unfold primitives.Chain.INDEX; simp only [tweak_eq]; step*
-@[step] theorem position_spec : primitives.Chain.POSITION ⦃ i => i.val = 24 ⦄ := by
-  unfold primitives.Chain.POSITION; simp only [tweak_eq]; step*
-@[step] theorem value_spec : primitives.Chain.VALUE ⦃ i => i.val = 25 ⦄ := by
-  unfold primitives.Chain.VALUE; simp only [tweak_eq, primitives.CHAIN_TWEAK_LENGTH]; step*
-
-/-- The fixed head of the chain buffer: `P ‖ 0x00 ‖ leaf`, 23 bytes. -/
-def chainHead (p : List UInt8) (leaf : Nat) : List UInt8 := p ++ [0] ++ be32 leaf
-
-@[step]
-theorem chain_new_spec (p : Slice U8) (leaf : U32) (hp : p.val.length = 18) :
-    primitives.Chain.new p leaf
-      ⦃ c => (oct c.val).take 23 = chainHead (oct p.val) leaf.val ⦄ := by
-  unfold primitives.Chain.new
-  simp only [tweak_eq]
-  step*
-  have ha : oct a.val = be32 leaf.val := by rw [a_post]; exact be32_spec leaf
-  have hl : a.val.length = 4 := by simp
-  have hpl : (oct p.val).length = 18 := by simp [hp]
-  simp only [s2_post2, s4_post, s3_post, buf2_post, s_post2, s1_post, i_post, Array.set_val_eq,
-    Array.to_slice]
-  rw [setSlice_eq _ _ _ (by simp [hl]), setSlice_eq _ _ _ (by simp [hp])]
-  simp [oct_take, oct_drop, hl, hp, ha, chainHead, primitives.ROLE_CHAIN, List.take_append, hpl]
-  rw [List.take_of_length_le (l := oct p.val) (by omega),
-    List.take_of_length_le (l := oct p.val) (by omega),
-    List.take_of_length_le (l := be32 leaf.val) (by simp [be32])]
-  simp [be32]
-
-@[step]
-theorem walk_loop_spec (p : List UInt8) (leaf i : Nat) (hh : (chainHead p leaf).length = 23)
-    (v : Usize) (hv : v.val = 25) (start stop : U8) (hft : start.val ≤ stop.val)
-    (a : Array U8 48#usize) (ha : (oct a.val).take 24 = chainHead p leaf ++ [UInt8.ofNat i]) :
-    primitives.Chain.walk_loop v { start := start, «end» := stop } a
-      ⦃ a' => (oct a'.val).take 24 = chainHead p leaf ++ [UInt8.ofNat i] ∧
-        (oct a'.val).drop 25 =
-          walk p leaf i start.val (stop.val - start.val) ((oct a.val).drop 25) ⦄ := by
-  unfold primitives.Chain.walk_loop
-  apply loop.spec_decr_nat (measure := fun (it, _) => stop.val - it.start.val)
-    (inv := fun (it, b) => it.end = stop ∧ start.val ≤ it.start.val ∧ it.start.val ≤ stop.val ∧
-      (oct b.val).take 24 = chainHead p leaf ++ [UInt8.ofNat i] ∧
-      walk p leaf i it.start.val (stop.val - it.start.val) ((oct b.val).drop 25) =
-        walk p leaf i start.val (stop.val - start.val) ((oct a.val).drop 25))
-  · rintro ⟨it, b⟩ ⟨he, hs, hle, hb, hw⟩
-    unfold primitives.Chain.walk_loop.body
-    step*
-    · have hn : ¬ it.start.val < it.end.val := by
-        intro h; simp [h] at o_post; simp_all
-      have e : stop.val - it.start.val = 0 := by rw [he] at hn; omega
-      rw [e] at hw
-      exact ⟨hb, by simpa [walk] using hw⟩
-    · rename_i ho
-      subst ho
-      split_ifs at o_post with hlt <;> simp at o_post
-      obtain ⟨rfl, _⟩ := o_post
-      scalar_tac
-    · simp
-    · simp [s2_post1, s3_post1, hv]
-    · have ho : o = some k := by assumption
-      split_ifs at o_post with hlt
-      swap
-      · simp [ho] at o_post
-      obtain ⟨hk, hst⟩ := o_post
-      have hk' : k = it.start := by simpa [ho] using hk
-      have hB : (oct b.val).length = 48 := by simp
-      have hlen : (oct b.val).take 24 ++ UInt8.ofNat i1.val :: (oct b.val).drop 25 =
-          chainInput p leaf i (it.start.val + 1) ((oct b.val).drop 25) := by
-        rw [hb, i1_post, hk']; simp [chainInput, chainHead]
-      have ha1 : oct a1.val = chainInput p leaf i (it.start.val + 1) ((oct b.val).drop 25) := by
-        rw [← hlen, a1_post]
-        simp only [Array.set_val_eq, i2_post, oct, List.set_eq_take_append_cons_drop]
-        simp [List.map_take, List.map_drop]
-        apply UInt8.toNat_inj.1; simp
-      have hs3 : oct s3.val = trunc (oct a1.val) := by
-        rw [s3_post]
-        simp [List.slice, oct_take, h_post, s1_post, s_post, trunc, elementLen]
-      have hl3 : s3.val.length = 23 := by simpa using s3_post1
-      have hnew : oct (index_mut_back s4).val =
-          (oct a1.val).take 25 ++ trunc (oct a1.val) := by
-        rw [s2_post2, s4_post, setSlice_eq _ _ _ (by simp [hv, hl3]), ← hs3]
-        simp [hv, hl3, oct_take]
-      have hl1 : (oct a1.val).length = 48 := by simp
-      refine ⟨by rw [o_post1, he], by omega, by rw [he] at hlt; omega, ?_, ?_, by rw [he] at hlt; omega⟩
-      · rw [hnew, List.take_append_of_le_length (by simp), List.take_take, ha1, ← hlen]
-        simp [hb, List.take_append, hh]
-      · rw [hnew, List.drop_append_of_le_length (by simp)]
-        have e : stop.val - it.start.val = (stop.val - iter1.start.val) + 1 := by
-          rw [he] at hlt; omega
-        rw [e] at hw
-        simp only [walk] at hw
-        rw [← hw, hst, ha1]
-        simp
-  · exact ⟨rfl, le_rfl, hft, ha, rfl⟩
-
-@[step]
-theorem walk_spec (p : List UInt8) (leaf : Nat) (hh : (chainHead p leaf).length = 23)
-    (c : primitives.Chain) (hc : (oct c.val).take 23 = chainHead p leaf)
-    (i start stop : U8) (hft : start.val ≤ stop.val) (x : Array U8 23#usize) :
-    primitives.Chain.walk c i start stop x
-      ⦃ r c' => oct r.val = walk p leaf i.val start.val (stop.val - start.val) (oct x.val) ∧
-        (oct c'.val).take 23 = chainHead p leaf ⦄ := by
-  unfold primitives.Chain.walk
-  have L := walk_loop_spec p leaf i.val hh
-  have hset (a : primitives.Chain) (i2 : Usize) (h2 : i2.val = 25) (i1 : Usize) (h1 : i1.val = 23)
-      (ha : a = c.set i1 i) (y : Array U8 48#usize)
-      (hy : y.val = a.val.setSlice! i2.val x.to_slice.val) :
-      (oct y.val).take 24 = chainHead p leaf ++ [UInt8.ofNat i.val] ∧
-        (oct y.val).drop 25 = oct x.val := by
-    have hc48 : (oct c.val).length = 48 := by simp
-    have hA : oct a.val = (oct c.val).take 23 ++ UInt8.ofNat i.val :: (oct c.val).drop 24 := by
-      rw [ha]
-      simp only [Array.set_val_eq, h1, oct, List.set_eq_take_append_cons_drop]
-      simp [List.map_take, List.map_drop]
-      apply UInt8.toNat_inj.1; simp
-    have hY : oct y.val = (oct a.val).take 25 ++ oct x.val := by
-      rw [hy, setSlice_eq _ _ _ (by simp [h2])]
-      simp [h2, oct_take]
-    have hal : (oct a.val).length = 48 := by simp
-    rw [hY]
-    refine ⟨?_, by rw [List.drop_append_of_le_length (by simp [hal])]; simp [hal]⟩
-    rw [List.take_append_of_le_length (by simp [hal]), List.take_take, hA, hc]
-    simp [List.take_append, hh]
-  step*
-  all_goals
-    have hy : (index_mut_back s2).val = a.val.setSlice! i2.val x.to_slice.val := by
-      rw [s_post2, s2_post, s1_post]
-    have H := hset a i2 (by assumption) i1 (by assumption) (by assumption) _ hy
-  · have : s3.val.length = 23 := by simp_all
-    cases r
-    · exact ⟨_, rfl⟩
-    · simp_all
-  · rename_i hr
-    subst r_post
-    simp only at hr
-    refine ⟨?_, ?_⟩
-    · rw [hr.1, s3_post]
-      simp_all [oct_drop]
-    · have := congrArg (List.take 23) a2_post
-      simpa [List.take_take, List.take_append, hh] using this
-
-/-- The chain end the verifier computes for chain `j`. -/
-def endOf (p : List UInt8) (leaf : Nat) (x : List Nat) (elements : List UInt8) (j : Nat) :
-    List UInt8 :=
-  walk p leaf j (x.getD j 0) (top - x.getD j 0) (element elements j)
-
-@[step]
-theorem ends_loop_spec (p : List UInt8) (leaf : Nat) (hh : (chainHead p leaf).length = 23)
-    (x : Array U8 36#usize) (hx : ∀ d ∈ x.val, d.val ≤ 15) (elements : Array U8 828#usize)
-    (start : Usize) (hs : start.val ≤ 36)
-    (c : primitives.Chain) (hc : (oct c.val).take 23 = chainHead p leaf)
-    (e : Array (Array U8 23#usize) 36#usize)
-    (he : ∀ j < start.val, (e.val[j]?).map (fun a => oct a.val) =
-      some (endOf p leaf (x.val.map (·.val)) (oct elements.val) j)) :
-    primitives.Chain.ends_loop { start := start, «end» := 36#usize } c x elements e
-      ⦃ e' c' => (∀ j < 36, (e'.val[j]?).map (fun a => oct a.val) =
-          some (endOf p leaf (x.val.map (·.val)) (oct elements.val) j)) ∧
-        (oct c'.val).take 23 = chainHead p leaf ⦄ := by
-  unfold primitives.Chain.ends_loop
-  have W := walk_spec p leaf hh
-  apply loop.spec_decr_nat (measure := fun (it, _, _) => 36 - it.start.val)
-    (inv := fun (it, c, e) => it.end = 36#usize ∧ it.start.val ≤ 36 ∧
-      (oct c.val).take 23 = chainHead p leaf ∧
-      ∀ j < it.start.val, (e.val[j]?).map (fun a => oct a.val) =
-        some (endOf p leaf (x.val.map (·.val)) (oct elements.val) j))
-  · rintro ⟨it, c, e⟩ ⟨hend, hle, hc, he⟩
-    unfold primitives.Chain.ends_loop.body
-    simp only [element_len_eq]
-    step as ⟨o, iter1, o_post, o_post1⟩
-    split_ifs at o_post with hlt
-    · obtain ⟨rfl, hst⟩ := o_post
-      have hi : it.start.val < 36 := by rw [hend] at hlt; scalar_tac
-      have hel : elements.val.length = 828 := by simp
-      have hx' : (x.val[it.start.val]'(by simp; omega)).val ≤ 15 := hx _ (List.getElem_mem _)
-      simp only [primitives.POSITIONS]
-      step*
-      · simp only [s_post1, Array.to_slice, Slice.length]; simp [hel]; scalar_tac
-      have hev : element.val = s1.val := by simp_all
-      have hel' : oct element.val = Spec.Winternitz.element (oct elements.val) it.start.val := by
-        rw [hev, s1_post, s_post, i1_post]
-        simp [Spec.Winternitz.element, elementLen, List.slice, oct_take, oct_drop, Nat.mul_comm]
-      have hi2 : i2.val = it.start.val := by
-        rw [i2_post]; simp [UScalar.cast_val_eq]; scalar_tac
-      refine ⟨by rw [o_post1, hend], by omega, a_post1, ?_, by omega⟩
-      intro j hj
-      rw [a1_post]
-      by_cases hjs : j = it.start.val
-      · subst hjs
-        simp only [Array.set_val_eq, List.getElem?_set_self (by simp; omega : it.start.val < e.val.length),
-          Option.map_some, Option.some.injEq]
-        rw [a_post, hi2, hel', i3_post]
-        have hxi : x.val[it.start.val]? = some (x.val[it.start.val]'(by simp; omega)) :=
-          List.getElem?_eq_getElem _
-        simp [endOf, top, i4_post, hxi]
-      · simp only [Array.set_val_eq]
-        rw [List.getElem?_set_ne (by omega)]
-        exact he j (by omega)
-    · obtain ⟨rfl, hst⟩ := o_post
-      simp only
-      have h36 : it.start.val = 36 := by rw [hend] at hlt; scalar_tac
-      step*
-  · exact ⟨rfl, hs, hc, he⟩
-
-@[step]
-theorem ends_spec (p : List UInt8) (leaf : Nat) (hh : (chainHead p leaf).length = 23)
-    (x : Array U8 36#usize) (hx : ∀ d ∈ x.val, d.val ≤ 15) (elements : Array U8 828#usize)
-    (c : primitives.Chain) (hc : (oct c.val).take 23 = chainHead p leaf) :
-    primitives.Chain.ends c x elements
-      ⦃ e' _ => e'.val.map (fun a => oct a.val) =
-        (List.range 36).map (endOf p leaf (x.val.map (·.val)) (oct elements.val)) ⦄ := by
-  unfold primitives.Chain.ends
-  have L := ends_loop_spec p leaf hh x hx elements 0#usize (by simp) c hc
-    (Array.repeat 36#usize (Array.repeat 23#usize 0#u8)) (by simp)
-  simp only [primitives.CHAINS]
-  step*
-  apply List.ext_getElem?
-  intro j
-  by_cases hj : j < 36
-  · rw [List.getElem?_map, e'_post j hj]; simp [hj]
-  · rw [List.getElem?_eq_none (by simp; omega), List.getElem?_eq_none (by simp; omega)]
-
-/-! ## The codeword -/
-
-/-- Digit `i` of a digest, as the spec computes it. -/
-def digit (d : List UInt8) (i : Nat) : Nat := (d.getD (i / 2) 0).toNat / 16 ^ (i % 2) % 16
-
-theorem digit_le (d : List UInt8) (i : Nat) : digit d i ≤ 15 := by
-  unfold digit; omega
-
-theorem digit_sum_le (d : List UInt8) (n : Nat) :
-    ((List.range n).map (digit d)).sum ≤ 15 * n := by
-  induction n with
-  | zero => simp
-  | succ n ih =>
-    rw [List.range_succ, List.map_append, List.sum_append]
-    have := digit_le d n
-    simp; omega
-
-@[step]
-theorem encode_loop_spec (digest : Array U8 32#usize) (start : Usize) (hs : start.val ≤ 36)
-    (x : Array U8 36#usize) (sum : U16)
-    (hx : ∀ j < start.val, (x.val[j]?).map (·.val) = some (digit (oct digest.val) j))
-    (hsum : sum.val = ((List.range start.val).map (digit (oct digest.val))).sum) :
-    primitives.encode_loop { start := start, «end» := 36#usize } digest x sum
-      ⦃ x' sum' => (∀ j < 36, (x'.val[j]?).map (·.val) = some (digit (oct digest.val) j)) ∧
-        sum'.val = ((List.range 36).map (digit (oct digest.val))).sum ⦄ := by
-  unfold primitives.encode_loop
-  apply loop.spec_decr_nat (measure := fun (it, _, _) => 36 - it.start.val)
-    (inv := fun (it, x, sum) => it.end = 36#usize ∧ it.start.val ≤ 36 ∧
-      (∀ j < it.start.val, (x.val[j]?).map (·.val) = some (digit (oct digest.val) j)) ∧
-      sum.val = ((List.range it.start.val).map (digit (oct digest.val))).sum)
-  · rintro ⟨it, x, sum⟩ ⟨hend, hle, hx, hsum⟩
-    unfold primitives.encode_loop.body
-    step as ⟨o, iter1, o_post, o_post1⟩
-    split_ifs at o_post with hlt
-    · obtain ⟨rfl, hst⟩ := o_post
-      have hi : it.start.val < 36 := by rw [hend] at hlt; scalar_tac
-      simp only
-      step*
-      have hD : (oct digest.val).getD (it.start.val / 2) 0 = UInt8.ofNat i2.val := by
-        rw [i2_post]
-        have hlt2 : it.start.val / 2 < digest.val.length := by simp; omega
-        simp [oct, List.getD, List.getElem?_map, List.getElem?_eq_getElem hlt2, i1_post]
-        apply UInt8.toNat_inj.1; simp
-      have hd : i6.val = digit (oct digest.val) it.start.val := by
-        have h3 : it.start.val % 2 = 0 ∨ it.start.val % 2 = 1 := by omega
-        have hi2 : i2.val < 256 := by scalar_tac
-        rw [i6_post, UScalar.val_and, i5_post, i4_post, i3_post, digit, hD]
-        rcases h3 with h3 | h3 <;> rw [h3] <;>
-          simp [Nat.shiftRight_eq_div_pow, Nat.mod_eq_of_lt hi2] <;>
-          exact Nat.and_two_pow_sub_one_eq_mod _ 4
-      have hi7 : i7 = i6 := by rw [i7_post, x1_post]; simp
-      have hle15 := digit_le (oct digest.val) it.start.val
-      have hsl := digit_sum_le (oct digest.val) it.start.val
-      simp only [lift]
-      step*
-      refine ⟨by rw [o_post1, hend], by omega, ?_, ?_, by omega⟩
-      · intro j hj
-        rw [x1_post]
-        by_cases hjs : j = it.start.val
-        · subst hjs
-          simp [Array.set_val_eq, List.getElem?_set_self (by simp; omega : it.start.val < x.val.length), hd]
-        · simp only [Array.set_val_eq]
-          rw [List.getElem?_set_ne (by omega)]
-          exact hx j (by omega)
-      · rw [sum1_post, hst, List.range_succ, List.map_append, List.sum_append, hsum, hi7]
-        simp [hd]
-    · obtain ⟨rfl, hst⟩ := o_post
-      simp only
-      have h36 : it.start.val = 36 := by rw [hend] at hlt; scalar_tac
-      step*
-  · exact ⟨rfl, hs, hx, hsum⟩
-
-theorem digits_eq (d : List UInt8) : digits d = (List.range 36).map (digit d) := rfl
-
-@[step]
-theorem encode_spec (salt p : Slice U8) (leaf : U32) (m : Array U8 32#usize) :
-    primitives.encode salt p leaf m
-      ⦃ r => r.map (fun x => x.val.map (·.val)) =
-        encode (oct salt.val) (oct p.val) leaf.val (oct m.val) ⦄ := by
-  unfold primitives.encode
-  simp only [primitives.CHAINS, core.bool.Bool.then_some]
-  step*
-  · simp
-  have hX : x1.val.map (·.val) = digits (oct digest.val) := by
-    rw [digits_eq]
-    apply List.ext_getElem?
-    intro j
-    by_cases hj : j < 36
-    · rw [List.getElem?_map, x1_post j hj]; simp [hj]
-    · rw [List.getElem?_eq_none (by simp; omega), List.getElem?_eq_none (by simp; omega)]
-  have ha : oct a.val = le32 leaf.val := by rw [a_post]; exact le32_spec leaf
-  have hl : a.val.length = 4 := by simp
-  have hDg : oct digest.val =
-      keccak256 (messageInput (oct salt.val) (oct p.val) leaf.val (oct m.val)) := by
-    have hT : oct (index_mut_back s2).val = 2 :: le32 leaf.val := by
-      simp only [s_post2, s2_post, s1_post]
-      rw [setSlice_eq _ _ _ (by simp [hl])]
-      simp [hl, ha, primitives.ROLE_MESSAGE]
-    rw [digest_post, s5_post, s3_post, s4_post]
-    simp [messageInput, hT]
-  have hsum : sum.val = (digits (oct digest.val)).sum := by rw [x1_post1, digits_eq]
-  simp only [encode, ← hDg]
-  by_cases hs : sum = primitives.TARGET_SUM
-  · have : (digits (oct digest.val)).sum = targetSum := by
-      rw [← hsum, hs]; simp [primitives.TARGET_SUM, targetSum]
-    simp [hs, this, hX]
-  · have : (digits (oct digest.val)).sum ≠ targetSum := by
-      intro h
-      apply hs
-      apply UScalar.eq_of_val_eq
-      rw [hsum, h]; simp [primitives.TARGET_SUM, targetSum]
-    simp [hs, this]
-
-/-! ## The leaf -/
-
-theorem chainHead_length (p : List UInt8) (leaf : Nat) (hp : p.length = 18) :
-    (chainHead p leaf).length = 23 := by simp [chainHead, be32, hp]
-
-theorem encode_digits_le {salt p : List UInt8} {leaf : Nat} {m : List UInt8} {x : List Nat}
-    (h : encode salt p leaf m = some x) : ∀ d ∈ x, d ≤ 15 := by
-  simp only [encode] at h
-  split_ifs at h
-  simp only [Option.some.injEq] at h
-  subst h
-  intro d hd
-  rw [digits_eq] at hd
-  obtain ⟨i, _, rfl⟩ := List.mem_map.1 hd
-  exact digit_le _ _
-
-@[step]
-theorem leaf_spec (p : Array U8 18#usize) (leaf : U32) (salt : Array U8 25#usize)
-    (elements : Array U8 828#usize) (m : Array U8 32#usize) :
-    primitives.leaf p leaf salt elements m
-      ⦃ r => r.map (fun a => oct a.val) =
-        Spec.Winternitz.leaf (oct p.val) leaf.val (oct salt.val) (oct elements.val) (oct m.val) ⦄ := by
-  unfold primitives.leaf
-  have hh := chainHead_length (oct p.val) leaf.val (by simp)
-  have E := ends_spec (oct p.val) leaf.val hh
-  step as ⟨s, hs⟩
-  step as ⟨s1, hs1⟩
-  step as ⟨o, ho⟩
-  subst hs hs1
-  simp only [Array.val_to_slice] at ho
-  cases o with
-  | none =>
-    simp only [core.option.Option.Insts.CoreOpsTry_traitTry.branch,
-      core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual]
-    simp only [Option.map_none] at ho
-    step*
-    simp [Spec.Winternitz.leaf, ← ho]
-  | some x =>
-    simp only [core.option.Option.Insts.CoreOpsTry_traitTry.branch]
-    simp only [Option.map_some] at ho
-    have hx : ∀ d ∈ x.val, d.val ≤ 15 := by
-      intro d hd
-      exact encode_digits_le ho.symm d.val (List.mem_map.2 ⟨d, hd, rfl⟩)
-    step*
-    simp only [Option.map_some, Spec.Winternitz.leaf, ← ho, a_post, s3_post, Array.val_to_slice,
-      ends_post, chains]
-    rfl
+theorem hashv_spec {S : Type} {h : hash.Hash S} {H : List UInt8 → List UInt8} (hH : Models h H)
+    (data : Slice (Slice U8)) :
+    h.hashv data ⦃ a => bytes a.val = H (concat data) ⦄ := by
+  obtain ⟨a, ha, he⟩ := hH.hashv data
+  rw [ha]; exact (WP.spec_ok a).2 he
 
 theorem spec_ok_exists {α} {m : Result α} {p : α → Prop} (h : WP.spec m p) :
     ∃ a, m = ok a ∧ p a := by
@@ -555,7 +87,391 @@ theorem spec_ok_exists {α} {m : Result α} {p : α → Prop} (h : WP.spec m p) 
   | vis i k => simp at h
   | div => simp at h
 
-theorem array_eq_slice (a : Array U8 23#usize) (s : Slice U8) :
+/-- A hash instance for witnesses: every input hashes to zeros. -/
+def zeroHash : hash.Hash Unit := ⟨fun _ => ok (Array.repeat 32#usize 0#u8)⟩
+
+theorem zeroHash_models : Models zeroHash (fun _ => List.replicate 32 0) :=
+  ⟨fun _ => by simp, fun _ => ⟨_, rfl, by decide⟩⟩
+
+/-- An encoding instance for witnesses: `c` chains, top 0, no salt, signatures of `n` bytes,
+and `encode` always gives `cw`. -/
+def constEnc (c el n : Usize) (cw : Option (Array U8 c)) :
+    encoding.Encoding Unit (Array U8 c) (generic.Signature n) solana_winternitz.Error where
+  CHAINS := ok c
+  TOP := ok 0#u8
+  SALT_LEN := ok 0#usize
+  ELEMENTS_LEN := ok el
+  SIGNATURE_LEN := ok n
+  sealedSealedInst := {}
+  coreconvertAsRefSelf_CodewordSliceU8Inst := Array.Insts.CoreConvertAsRefSlice U8 c
+  coremarkerCopyInst := generic.Signature.Insts.CoreMarkerCopy n
+  coreconvertAsRefSelf_SignatureSliceU8Inst := generic.Signature.Insts.CoreConvertAsRefSliceU8 n
+  coreconvertAsMutSelf_SignatureSliceU8Inst := generic.Signature.Insts.CoreConvertAsMutSliceU8 n
+  coreconvertTryFromSelf_SignatureSharedSliceU8Self_Clause5_ErrorInst :=
+    generic.Signature.Insts.CoreConvertTryFromShared0SliceU8Error n
+  encode := fun _ _ _ _ _ => ok cw
+
+/-- The spec encoding of `constEnc 0 0 0 (some [])`. -/
+def emptyEncoding : Encoding := ⟨0, 0, 0, fun _ _ _ _ _ => some []⟩
+
+theorem constEnc_as_mut (c el n : Usize) (cw : Option (Array U8 c)) (sig : generic.Signature n) :
+    (constEnc c el n cw).coreconvertAsMutSelf_SignatureSliceU8Inst.as_mut sig =
+      ok (sig.to_slice, fun s => sig.from_slice s) := by
+  simp [constEnc, generic.Signature.Insts.CoreConvertAsMutSliceU8,
+    generic.Signature.Insts.CoreConvertAsMutSliceU8.as_mut, Array.to_slice_mut, lift]
+
+theorem emptyEnc_models :
+    EncodingModels (constEnc 0#usize 0#usize 0#usize (some (Array.repeat 0#usize 0#u8)))
+      emptyEncoding where
+  chains := ⟨_, rfl, rfl⟩
+  chainsLe := by decide
+  top := ⟨_, rfl, rfl⟩
+  saltLen := ⟨_, rfl, rfl⟩
+  elementsLen := ⟨_, rfl, rfl⟩
+  signatureLen := ⟨_, rfl, rfl⟩
+  signature sig := ⟨_, _, constEnc_as_mut _ _ _ _ sig, by simp [emptyEncoding]⟩
+  encode _ _ _ _ _ _ _ _ := ⟨some (Array.repeat 0#usize 0#u8), rfl,
+    ⟨_, rfl, by simp [emptyEncoding], by simp [emptyEncoding]⟩⟩
+
+/-! ## Tree hashes -/
+
+@[step]
+theorem tree_tweak_spec (level : U8) (index : U32) :
+    primitives.tree_tweak level index
+      ⦃ a => bytes a.val = [1, UInt8.ofNat level.val] ++ be32 index.val ⦄ := by
+  unfold primitives.tree_tweak
+  step*
+  have ha : bytes a.val = be32 index.val := by rw [a_post]; exact be32_spec index
+  have hl : a.val.length = 4 := by simp
+  simp only [s_post2, s2_post, s1_post]
+  rw [setSlice_eq _ _ _ (by simp [hl])]
+  simp [hl, ha, primitives.ROLE_TREE]
+
+theorem node_spec {S : Type} {h : hash.Hash S} {H : List UInt8 → List UInt8} (hH : Models h H)
+    (p : Array U8 18#usize) (level : U8) (index : U32) (left right : Array U8 32#usize)
+    (hlevel : level.val ≠ 0) :
+    primitives.node h p level index left right
+      ⦃ n => bytes n.val =
+        node H (bytes p.val) level.val index.val (bytes left.val) (bytes right.val) ⦄ := by
+  unfold primitives.node
+  have := hashv_spec hH
+  step*
+  rw [n_post, s4_post]
+  simp [concat, node, treeInput, s_post, s1_post, s2_post, s3_post, a_post]
+
+theorem leaf_hash_spec {S : Type} {h : hash.Hash S} {H : List UInt8 → List UInt8}
+    (hH : Models h H) (p : Array U8 18#usize) (leaf : U32) (ends : Slice U8) :
+    primitives.leaf_hash h p leaf ends
+      ⦃ n => bytes n.val = H (treeInput (bytes p.val) 0 leaf.val (bytes ends.val)) ⦄ := by
+  unfold primitives.leaf_hash
+  have := hashv_spec hH
+  step*
+  rw [n_post, s2_post]
+  simp [concat, treeInput, s_post, s1_post, a_post]
+
+/-! ## Chains -/
+
+set_option linter.unusedSimpArgs false in
+@[simp] theorem tweak_eq {S : Type} (h : hash.Hash S) : primitives.Chain.TWEAK h = 18#usize := by
+  simp [primitives.Chain.TWEAK, PARAMETER_LEN]
+@[simp] theorem element_len_eq : primitives.ELEMENT_LEN = 32#usize := by
+  simp [primitives.ELEMENT_LEN]
+@[step] theorem index_spec {S : Type} (h : hash.Hash S) :
+    primitives.Chain.INDEX h ⦃ i => i.val = 23 ⦄ := by
+  unfold primitives.Chain.INDEX; simp only [tweak_eq]; step*
+@[step] theorem position_spec {S : Type} (h : hash.Hash S) :
+    primitives.Chain.POSITION h ⦃ i => i.val = 24 ⦄ := by
+  unfold primitives.Chain.POSITION; step*
+@[step] theorem value_spec : primitives.CHAIN_VALUE ⦃ i => i.val = 25 ⦄ := by
+  unfold primitives.CHAIN_VALUE; simp only [PARAMETER_LEN, primitives.CHAIN_TWEAK_LENGTH]; step*
+
+/-- The fixed head of the chain buffer: `P ‖ 0x00 ‖ leaf`, 23 bytes. -/
+def chainHead (p : List UInt8) (leaf : Nat) : List UInt8 := p ++ [0] ++ be32 leaf
+
+theorem chainHead_length (p : List UInt8) (leaf : Nat) (hp : p.length = 18) :
+    (chainHead p leaf).length = 23 := by simp [chainHead, be32, hp]
+
+@[step]
+theorem chain_new_spec {S : Type} (h : hash.Hash S) (p : Array U8 18#usize) (leaf : U32) :
+    primitives.Chain.new h p leaf
+      ⦃ c => (bytes c.1.val).take 23 = chainHead (bytes p.val) leaf.val ⦄ := by
+  unfold primitives.Chain.new
+  simp only [tweak_eq]
+  step*
+  apply (WP.spec_ok _).2
+  have ha : bytes a.val = be32 leaf.val := by rw [a_post]; exact be32_spec leaf
+  have hl : a.val.length = 4 := by simp
+  have hpl : (bytes p.val).length = 18 := by simp
+  simp only [s3_post2, s5_post, s4_post, buf2_post, s_post2, s2_post, s1_post, i_post,
+    Array.set_val_eq, Array.to_slice]
+  rw [setSlice_eq _ _ _ (by simp [hl]), setSlice_eq _ _ _ (by simp)]
+  simp [bytes_take, bytes_drop, hl, ha, chainHead, primitives.ROLE_CHAIN, List.take_append, hpl]
+  rw [List.take_of_length_le (l := bytes p.val) (by omega),
+    List.take_of_length_le (l := bytes p.val) (by omega),
+    List.take_of_length_le (l := be32 leaf.val) (by simp [be32])]
+  simp [be32]
+
+theorem walk_loop_spec {S : Type} {h : hash.Hash S} {H : List UInt8 → List UInt8}
+    (hH : Models h H) (p : List UInt8) (leaf i : Nat) (hh : (chainHead p leaf).length = 23)
+    (v : Usize) (hv : v.val = 25) (start stop : U8)
+    (a : Array U8 57#usize) (ha : (bytes a.val).take 24 = chainHead p leaf ++ [UInt8.ofNat i]) :
+    primitives.Chain.walk_loop h v { start := start, «end» := stop } a
+      ⦃ a' => (bytes a'.val).take 24 = chainHead p leaf ++ [UInt8.ofNat i] ∧
+        (bytes a'.val).drop 25 =
+          walk H p leaf i start.val (stop.val - start.val) ((bytes a.val).drop 25) ⦄ := by
+  unfold primitives.Chain.walk_loop
+  have hs := hashv_spec hH
+  apply loop.spec_decr_nat (measure := fun (it, _) => stop.val - it.start.val)
+    (inv := fun (it, b) => it.end = stop ∧
+      (bytes b.val).take 24 = chainHead p leaf ++ [UInt8.ofNat i] ∧
+      walk H p leaf i it.start.val (stop.val - it.start.val) ((bytes b.val).drop 25) =
+        walk H p leaf i start.val (stop.val - start.val) ((bytes a.val).drop 25))
+  · rintro ⟨it, b⟩ ⟨he, hb, hw⟩
+    unfold primitives.Chain.walk_loop.body
+    step*
+    · have hn : ¬ it.start.val < it.end.val := by
+        intro hlt; simp [hlt] at o_post; simp_all
+      have e : stop.val - it.start.val = 0 := by rw [he] at hn; omega
+      rw [e] at hw
+      exact ⟨hb, by simpa [walk] using hw⟩
+    · rename_i ho
+      subst ho
+      split_ifs at o_post with hlt <;> simp at o_post
+      obtain ⟨rfl, _⟩ := o_post
+      scalar_tac
+    · have ho : o = some k := by assumption
+      split_ifs at o_post with hlt
+      swap
+      · simp [ho] at o_post
+      obtain ⟨hk, hst⟩ := o_post
+      have hk' : k = it.start := by simpa [ho] using hk
+      have hlen : (bytes b.val).take 24 ++ UInt8.ofNat i1.val :: (bytes b.val).drop 25 =
+          chainInput p leaf i (it.start.val + 1) ((bytes b.val).drop 25) := by
+        rw [hb, i1_post, hk']; simp [chainInput, chainHead]
+      have ha1 : bytes a1.val = chainInput p leaf i (it.start.val + 1) ((bytes b.val).drop 25) := by
+        rw [← hlen, a1_post, Array.set_val_eq, bytes_set, i2_post,
+          List.set_eq_take_append_cons_drop]
+        simp
+      have hl3 : s3.val.length = 32 := by simp [s3_post]
+      have hnew : bytes (index_mut_back s4).val = (bytes a1.val).take 25 ++ bytes h.val := by
+        rw [s2_post2, s4_post, setSlice_eq _ _ _ (by simp [hv, hl3])]
+        simp [hv, bytes_take, s3_post]
+      have hhv : bytes h.val = H (bytes a1.val) := by
+        rw [h_post, s1_post, s_post]; simp [concat]
+      refine ⟨by rw [o_post1, he], ?_, ?_, by rw [he] at hlt; omega⟩
+      · rw [hnew, List.take_append_of_le_length (by simp), List.take_take, ha1, ← hlen]
+        simp [hb, List.take_append, hh]
+      · rw [hnew, List.drop_append_of_le_length (by simp)]
+        have e : stop.val - it.start.val = (stop.val - iter1.start.val) + 1 := by
+          rw [he] at hlt; omega
+        rw [e] at hw
+        simp only [walk] at hw
+        rw [← hw, hst, hhv, ha1]
+        simp
+  · exact ⟨rfl, ha, rfl⟩
+
+theorem walk_init (c a1 y : Array U8 57#usize) (x : Array U8 32#usize) (i : U8) (i1 i2 : Usize)
+    (h1 : i1.val = 23) (h2 : i2.val = 25) (ha : a1 = c.set i1 i)
+    (hy : y.val = a1.val.setSlice! i2.val x.val) :
+    (bytes y.val).take 24 = (bytes c.val).take 23 ++ [UInt8.ofNat i.val] ∧
+      (bytes y.val).drop 25 = bytes x.val := by
+  have hA : bytes a1.val = (bytes c.val).take 23 ++ UInt8.ofNat i.val :: (bytes c.val).drop 24 := by
+    rw [ha, Array.set_val_eq, bytes_set, h1, List.set_eq_take_append_cons_drop]
+    simp
+  have hY : bytes y.val = (bytes a1.val).take 25 ++ bytes x.val := by
+    rw [hy, setSlice_eq _ _ _ (by simp [h2])]
+    simp [h2, bytes_take]
+  rw [hY, hA]
+  constructor
+  · rw [List.take_append_of_le_length (by simp)]
+    simp [List.take_append, List.take_take]
+  · rw [List.drop_append_of_le_length (by simp)]; simp
+
+theorem walk_spec {S : Type} {h : hash.Hash S} {H : List UInt8 → List UInt8}
+    (hH : Models h H) (p : List UInt8) (leaf : Nat) (hh : (chainHead p leaf).length = 23)
+    (c : primitives.Chain S) (hc : (bytes c.1.val).take 23 = chainHead p leaf)
+    (i start stop : U8) (x : Array U8 32#usize) :
+    primitives.Chain.walk h c i start stop x
+      ⦃ r c' => bytes r.val = walk H p leaf i.val start.val (stop.val - start.val) (bytes x.val) ∧
+        (bytes c'.1.val).take 23 = chainHead p leaf ⦄ := by
+  unfold primitives.Chain.walk
+  have L := walk_loop_spec hH p leaf i.val hh
+  obtain ⟨c, u⟩ := c
+  step*
+  all_goals
+    have hy : (index_mut_back s2).val = a1.val.setSlice! i2.val x.val := by
+      rw [s_post2, s2_post, s1_post]; simp
+    have I := walk_init c a1 _ x i i1 i2 i1_post i2_post a1_post hy
+  · rw [I.1, hc]
+  · have : s3.length = 32 := by simp_all
+    cases r
+    · exact ⟨_, rfl⟩
+    · simp_all
+  · rename_i hr
+    subst r_post
+    simp only at hr
+    refine ⟨?_, ?_⟩
+    · rw [hr.1, s3_post, ← I.2, ← a3_post1]
+      simp [i2_post, bytes_drop]
+    · have := congrArg (List.take 23) a3_post
+      simpa [List.take_take, List.take_append, hh] using this
+
+@[step]
+theorem try_from_shared_spec {T : Type} (N : Usize) (s : Slice T) (h : s.val.length = N.val) :
+    core.array.TryFromSharedArraySlice.try_from N s ⦃ r => ∃ a, r = .Ok a ∧ a.val = s.val ⦄ := by
+  have hl : s.len = N := UScalar.eq_of_val_eq (by simpa using h)
+  simp [core.array.TryFromSharedArraySlice.try_from, hl]
+
+theorem walk_length (H : List UInt8 → List UInt8) (hH : ∀ x, (H x).length = 32)
+    (p : List UInt8) (leaf i pos n : Nat) (x : List UInt8) (hx : x.length = 32) :
+    (walk H p leaf i pos n x).length = 32 := by
+  induction n generalizing pos x with
+  | zero => simpa [walk]
+  | succ n ih => simp only [walk]; exact ih _ _ (hH _)
+
+/-- The chain end the verifier computes for chain `j`. -/
+def endOf (H : List UInt8 → List UInt8) (p : List UInt8) (leaf top : Nat) (x : List Nat)
+    (elements : List UInt8) (j : Nat) : List UInt8 :=
+  walk H p leaf j (x.getD j 0) (top - x.getD j 0) (element elements j)
+
+theorem endOf_length (H : List UInt8 → List UInt8) (hH : ∀ x, (H x).length = 32)
+    (p : List UInt8) (leaf top : Nat) (x : List Nat) (elements : List UInt8) (j : Nat)
+    (hj : 32 * (j + 1) ≤ elements.length) : (endOf H p leaf top x elements j).length = 32 :=
+  walk_length H hH _ _ _ _ _ _ (by simp [element, elementLen]; omega)
+
+theorem flatten_ends_length (H : List UInt8 → List UInt8) (hH : ∀ x, (H x).length = 32)
+    (p : List UInt8) (leaf top : Nat) (x : List Nat) (elements : List UInt8) (k : Nat)
+    (hk : 32 * k ≤ elements.length) :
+    ((List.range k).map (endOf H p leaf top x elements)).flatten.length = 32 * k := by
+  induction k with
+  | zero => simp
+  | succ k ih =>
+    rw [List.range_succ, List.map_append, List.flatten_append, List.length_append, ih (by omega)]
+    simp [endOf_length H hH p leaf top x elements k (by omega)]; omega
+
+theorem leaf_loop_spec {S Self Cw Sig Err : Type} {h : hash.Hash S} {H : List UInt8 → List UInt8}
+    (hH : Models h H) (inst : encoding.Encoding Self Cw Sig Err) (top : U8)
+    (htop : inst.TOP = ok top) (p : List UInt8) (leaf : Nat) (hh : (chainHead p leaf).length = 23)
+    (x : Slice U8) (n : Usize) (hn : n.val ≤ 256) (hx : x.val.length = n.val)
+    (orig : Slice U8) (horig : orig.val.length = 32 * n.val)
+    (c : primitives.Chain S) (hc : (bytes c.1.val).take 23 = chainHead p leaf) :
+    primitives.leaf_loop h inst { start := 0#usize, «end» := n } orig c x
+      ⦃ e' => bytes e'.val =
+        ((List.range n.val).map (endOf H p leaf top.val (x.val.map (·.val)) (bytes orig.val))).flatten ⦄ := by
+  unfold primitives.leaf_loop
+  have W := walk_spec hH p leaf hh
+  have T : inst.TOP ⦃ t => t = top ⦄ := by rw [htop]; exact (WP.spec_ok _).2 rfl
+  have hF := flatten_ends_length H hH.length p leaf top.val (x.val.map (·.val)) (bytes orig.val)
+  apply loop.spec_decr_nat (measure := fun (it, _, _) => n.val - it.start.val)
+    (inv := fun (it, e, ch) => it.end = n ∧ it.start.val ≤ n.val ∧
+      (bytes ch.1.val).take 23 = chainHead p leaf ∧ e.val.length = 32 * n.val ∧
+      bytes e.val = ((List.range it.start.val).map
+        (endOf H p leaf top.val (x.val.map (·.val)) (bytes orig.val))).flatten ++
+        (bytes orig.val).drop (32 * it.start.val))
+  · rintro ⟨it, e, ch⟩ ⟨hend, hle, hch, hel, he⟩
+    unfold primitives.leaf_loop.body
+    simp only [element_len_eq]
+    step as ⟨o, iter1, o_post, o_post1⟩
+    split_ifs at o_post with hlt
+    · obtain ⟨rfl, hst⟩ := o_post
+      have hi : it.start.val < n.val := by rw [hend] at hlt; exact hlt
+      step*
+      · simp only [s_post1, Slice.length, hel, i1_post]; scalar_tac
+      have hFl := hF it.start.val (by simp [horig]; omega)
+      have hsl : s.val.length = 32 * n.val - 32 * it.start.val := by
+        simp [s_post, hel, i1_post]; omega
+      have hde : (bytes e.val).drop (32 * it.start.val) = (bytes orig.val).drop (32 * it.start.val) := by
+        rw [he, List.drop_append_of_le_length (by omega)]; simp [hFl]
+      have hte : (bytes e.val).take (32 * it.start.val) = ((List.range it.start.val).map
+          (endOf H p leaf top.val (x.val.map (·.val)) (bytes orig.val))).flatten := by
+        rw [he, List.take_append_of_le_length (by omega)]; simp [hFl]
+      have hs : bytes s.val = (bytes orig.val).drop (32 * it.start.val) := by
+        rw [s_post, bytes_drop, i1_post, Nat.mul_comm, hde]
+      have hav : a.val = element.val := by
+        subst r_post; simp only [core.result.Result.Ok.injEq] at *; subst_vars; assumption
+      have ha : bytes a.val = Spec.Winternitz.element (bytes orig.val) it.start.val := by
+        rw [hav, element_post, List.slice, Nat.sub_zero, List.drop_zero, bytes_take, hs]
+        simp [Spec.Winternitz.element, elementLen]
+      have hi2 : i2.val = it.start.val := by
+        rw [i2_post]; simp [UScalar.cast_val_eq]; scalar_tac
+      have hi3 : i3.val = (x.val.map (·.val)).getD it.start.val 0 := by
+        rw [i3_post]; simp [List.getD, hx, hi]
+      have hend' : bytes «end».val =
+          endOf H p leaf top.val (x.val.map (·.val)) (bytes orig.val) it.start.val := by
+        rw [end_post, hi2, hi3, ha, i4_post]; rfl
+      have hendl : «end».val.length = 32 := by simp
+      have hnew : (index_mut_back (index_mut_back1 element1)).val =
+          e.val.take i1.val ++ («end».val ++ s.val.drop 32) := by
+        rw [s_post2, element_post2, element1_post, s1_post, setSlice_eq _ _ _ (by simp; omega),
+          setSlice_eq _ _ _ (by simp [hendl, hsl]; omega)]
+        simp [hendl, hsl, hel, i1_post]
+        omega
+      refine ⟨by rw [o_post1, hend], by omega, end_post1, ?_, ?_, by omega⟩
+      · rw [hnew]; simp [hendl, hsl, hel, i1_post]; omega
+      · rw [hnew, bytes_append, bytes_append, bytes_take, bytes_drop, hs, i1_post, Nat.mul_comm, hte,
+          hend', hst, List.range_succ, List.map_append, List.flatten_append]
+        simp [List.drop_drop, Nat.mul_add, Nat.add_comm]
+    · obtain ⟨rfl, hst⟩ := o_post
+      have hn' : it.start.val = n.val := by rw [hend] at hlt; omega
+      step*
+      rw [he, hn', List.drop_of_length_le (by simp [horig])]
+      simp
+  · refine ⟨rfl, by simp, hc, horig, by simp⟩
+
+/-! ## The leaf -/
+
+theorem leaf_spec {S Self Cw Sig Err : Type} {h : hash.Hash S} {H : List UInt8 → List UInt8}
+    (hH : Models h H) {inst : encoding.Encoding Self Cw Sig Err} {E : Encoding}
+    (hE : EncodingModels inst E) (hchains : E.chains ≤ 256) (p : Array U8 18#usize) (leaf : U32)
+    (salt elements : Slice U8) (m : Array U8 32#usize) (hsalt : salt.val.length = E.saltLen)
+    (helements : elements.val.length = 32 * E.chains) :
+    primitives.leaf h inst p leaf salt elements m
+      ⦃ r => r.1.map (fun a => bytes a.val) =
+        Spec.Winternitz.leaf H E (bytes p.val) leaf.val (bytes salt.val) (bytes elements.val)
+          (bytes m.val) ⦄ := by
+  obtain ⟨c, hc, hcv⟩ := hE.chains
+  obtain ⟨t, ht, htv⟩ := hE.top
+  obtain ⟨sl, hsl, hslv⟩ := hE.saltLen
+  obtain ⟨el, hel, helv⟩ := hE.elementsLen
+  obtain ⟨o, ho, hom⟩ := hE.encode h H hH p leaf salt m hsalt
+  have hh := chainHead_length (bytes p.val) leaf.val (by simp)
+  have hsl' : Slice.len salt = sl := UScalar.eq_of_val_eq (by simp [hsalt, hslv])
+  have hel' : Slice.len elements = el := UScalar.eq_of_val_eq (by simp [helements, helv])
+  have SC : inst.CHAINS ⦃ y => y = c ⦄ := by rw [hc]; exact (WP.spec_ok _).2 rfl
+  have SS : inst.SALT_LEN ⦃ y => y = sl ⦄ := by rw [hsl]; exact (WP.spec_ok _).2 rfl
+  have SL : inst.ELEMENTS_LEN ⦃ y => y = el ⦄ := by rw [hel]; exact (WP.spec_ok _).2 rfl
+  have SE : inst.encode h p leaf salt m ⦃ y => y = o ⦄ := by rw [ho]; exact (WP.spec_ok _).2 rfl
+  unfold primitives.leaf
+  cases o with
+  | none =>
+    simp only [octets_eq] at hom
+    simp only [core.option.Option.Insts.CoreOpsTry_traitTry.branch,
+      core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual]
+    step*
+    subst o_post
+    step*
+    simp [Spec.Winternitz.leaf, hom]
+  | some cw =>
+    obtain ⟨x, hx, hxl, hxe⟩ := hom
+    simp only [octets_eq] at hxe
+    have SX : inst.coreconvertAsRefSelf_CodewordSliceU8Inst.as_ref cw ⦃ y => y = x ⦄ := by
+      rw [hx]; exact (WP.spec_ok _).2 rfl
+    have L := leaf_loop_spec hH inst t ht (bytes p.val) leaf.val hh x c (by omega) (by omega)
+      elements (by omega)
+    have LH := leaf_hash_spec hH p leaf
+    simp only [core.option.Option.Insts.CoreOpsTry_traitTry.branch]
+    step*
+    subst o_post i_post
+    step*
+    subst x_post
+    step*
+    rw [Option.map_some, a_post, elements1_post, Spec.Winternitz.leaf, hxe, Option.map_some]
+    simp only [leafHash, hcv, htv]
+    rfl
+
+/-! ## The verifier -/
+
+theorem array_eq_slice {N : Usize} (a : Array U8 N) (s : Slice U8) :
     Array.Insts.CoreCmpPartialEqSlice.eq core.cmp.PartialEqU8 a s = ok (decide (a.val = s.val)) := by
   unfold Array.Insts.CoreCmpPartialEqSlice.eq
   by_cases hl : a.val.length = s.val.length
@@ -587,5 +503,87 @@ theorem array_eq_slice (a : Array U8 23#usize) (s : Slice U8) :
         by_cases hxy : x = y <;> simp [hxy]
   · have : a.val ≠ s.val := fun h => hl (by rw [h])
     simp only [ne_eq, hl, not_false_eq_true, ↓reduceIte, this, decide_false]
+
+/-! ## Completeness, at the spec level -/
+
+/-- Walking `a + b` steps is walking `a`, then `b` from where that stopped (Lemma 2). -/
+theorem walk_add (H : List UInt8 → List UInt8) (p : List UInt8) (leaf i pos a b : Nat)
+    (x : List UInt8) :
+    walk H p leaf i pos (a + b) x = walk H p leaf i (pos + a) b (walk H p leaf i pos a x) := by
+  induction a generalizing pos x with
+  | zero => simp [walk]
+  | succ a ih =>
+    rw [show a + 1 + b = (a + b) + 1 by omega]
+    simp only [walk]
+    rw [ih]
+    congr 1; omega
+
+theorem element_flatten (ls : List (List UInt8)) (h : ∀ l ∈ ls, l.length = 32) (i : Nat)
+    (hi : i < ls.length) : element ls.flatten i = ls[i] := by
+  induction ls generalizing i with
+  | nil => simp at hi
+  | cons l ls ih =>
+    have hl : l.length = 32 := h l (by simp)
+    cases i with
+    | zero => simp [element, elementLen, hl]
+    | succ i =>
+      have hi' : i < ls.length := by simpa using hi
+      have := ih (fun l hl => h l (by simp [hl])) i hi'
+      simp only [element, elementLen] at this ⊢
+      simp only [List.flatten_cons, List.getElem_cons_succ, List.drop_append, hl]
+      rw [List.drop_of_length_le (by omega), show 32 * (i + 1) - 32 = 32 * i by omega]
+      simpa using this
+
+/-- Sign then Ver's leaf is Gen's leaf. -/
+theorem leaf_sign (H : List UInt8 → List UInt8) (hH : ∀ x, (H x).length = 32) (E : Encoding)
+    (hcw : Codewords E) (p : List UInt8) (leaf : Nat) (starts : List (List UInt8))
+    (hstarts : starts.length = E.chains ∧ ∀ s ∈ starts, s.length = 32) (salt m σ : List UInt8)
+    (hm : m.length = 32) (h : sign H E p leaf starts salt m = some σ) :
+    Spec.Winternitz.leaf H E p leaf salt σ m = some (publicLeaf H E p leaf starts) := by
+  unfold sign at h
+  unfold Spec.Winternitz.leaf
+  generalize hx : E.encode H p leaf salt m = e at h ⊢
+  cases e with
+  | none => simp at h
+  | some x =>
+    obtain ⟨-, hxd⟩ := hcw H p leaf salt m x hm hx
+    rw [Option.map_some, Option.some.injEq] at h
+    rw [Option.map_some, Option.some.injEq, publicLeaf, ← h]
+    refine congrArg (leafHash H p leaf) ?_
+    apply List.map_congr_left
+    intro i hi
+    have hic : i < E.chains := by simpa using hi
+    have hd : x.getD i 0 ≤ E.top := by
+      by_cases hl : i < x.length
+      · simpa [List.getD, List.getElem?_eq_getElem hl] using hxd x[i] (List.getElem_mem hl)
+      · simp [List.getD, List.getElem?_eq_none (by omega : x.length ≤ i)]
+    have hsl : ∀ j < E.chains, (starts.getD j []).length = 32 := by
+      intro j hj
+      have hl : j < starts.length := by omega
+      simpa [List.getD, List.getElem?_eq_getElem hl] using hstarts.2 _ (List.getElem_mem hl)
+    rw [element_flatten _ (by
+        intro l hl
+        obtain ⟨j, hj, rfl⟩ := List.mem_map.1 hl
+        exact walk_length H hH _ _ _ _ _ _ (hsl j (by simpa using hj))) i (by simpa using hic)]
+    simp only [List.getElem_map, List.getElem_range]
+    have := walk_add H p leaf i 0 (x.getD i 0) (E.top - x.getD i 0) (starts.getD i [])
+    rw [show x.getD i 0 + (E.top - x.getD i 0) = E.top by omega, Nat.zero_add] at this
+    exact this.symm
+
+/-! ## Claim 2 under `E.chains ≤ 256`
+
+The Rust's `const { assert!(E::CHAINS <= 256) }`, which `EncodingModels.chainsLe`
+discharges: with more chains `primitives.leaf` panics. -/
+
+theorem leaf_correct_of_chains_le {S Self Cw Sig Err : Type} (h : hash.Hash S)
+    (H : List UInt8 → List UInt8) (hH : Models h H) (inst : encoding.Encoding Self Cw Sig Err)
+    (E : Encoding) (hE : EncodingModels inst E) (hchains : E.chains ≤ 256) (p : Array U8 18#usize)
+    (leaf : U32) (salt elements : Slice U8) (m : Array U8 32#usize)
+    (hsalt : salt.val.length = E.saltLen) (helements : elements.val.length = 32 * E.chains) :
+    ∃ r, primitives.leaf h inst p leaf salt elements m = Result.ok r ∧
+      r.1.map octets =
+        Spec.Winternitz.leaf H E (octets p) leaf.val (bytes salt.val) (bytes elements.val)
+          (octets m) :=
+  spec_ok_exists (leaf_spec hH hE hchains p leaf salt elements m hsalt helements)
 
 end SolanaWinternitz

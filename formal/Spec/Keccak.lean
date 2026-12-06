@@ -8,8 +8,9 @@ The round constants and rotation offsets are computed by the document's own algo
 
 Keccak-256 differs from SHA3-256 only in the padding byte: `0x01` here (the `pad10*1`
 rule of §5.1 on the message itself), `0x06` there (the same rule after the `01` suffix of
-§6.1). On chain, `solana_winternitz::hash::hashv` calls the `sol_keccak256` syscall, and
-the extracted Rust models `hashv` as this function: that equality is trusted
+§6.1). No claim mentions this function: the claims hold for every `Hash` implementation.
+It serves the vectors, where a test `Hash` instance computes it; that the crate's
+`Keccak256` (the `sol_keccak256` syscall on chain) computes it is trusted
 (`formal/README.md`, Trusted).
 -/
 

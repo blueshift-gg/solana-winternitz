@@ -9,11 +9,17 @@ set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd); dest=${1:-$root/formal}
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 
-# The whole verify-only crate (no `sign` feature). The Keccak wrapper and the syscall
-# declaration stay opaque; `ref_from_bytes` is a pointer cast Aeneas does not take.
+# The whole verify-only crate (no `sign` feature). The hash implementations and the
+# syscall declarations stay opaque: the code is generic over `Hash`, and so are the claims.
+# Left out of `generic`: `ref_from_bytes`, a pointer cast Aeneas does not take; the
+# `Debug` and `Hash` impls, which it cannot translate; and the `From<_> for [u8; N]`
+# impls, which it gives one name.
 (cd "$root" && "$AENEAS/charon/bin/charon" cargo --preset=aeneas \
   --opaque 'solana_winternitz::hash' --opaque 'solana_winternitz::syscalls' \
-  --exclude 'solana_winternitz::_::ref_from_bytes' \
+  --exclude 'solana_winternitz::generic::_::ref_from_bytes' \
+  --exclude 'solana_winternitz::generic::{impl core::fmt::Debug for _}' \
+  --exclude 'solana_winternitz::generic::{impl core::hash::Hash for _}' \
+  --exclude 'solana_winternitz::generic::{impl core::convert::From<_> for _}' \
   --dest-file "$tmp/solana_winternitz.llbc" >/dev/null)
 "$AENEAS/bin/aeneas" -backend lean -split-files -use-lean-modules false -all-computable \
   -dest "$dest" -subdir Spec/Extracted/SolanaWinternitz "$tmp/solana_winternitz.llbc" >/dev/null

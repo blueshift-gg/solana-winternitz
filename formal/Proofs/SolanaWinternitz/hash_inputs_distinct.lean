@@ -6,14 +6,13 @@ open Aeneas.Std Spec.Bridge Spec.Winternitz solana_winternitz
 namespace SolanaWinternitz
 
 private theorem octets_length {N : Usize} (a : Array U8 N) : (octets a).length = N.val := by
-  simp [octets]
+  simp [octets, bytes]
 
 private theorem octets_inj {N : Usize} {a b : Array U8 N} (h : octets a = octets b) : a = b := by
   apply Aeneas.Std.Array.ext
   refine List.map_injective_iff.mpr (fun x y hxy => ?_) h
-  apply UScalar.eq_of_val_eq
-  have := congrArg UInt8.toNat hxy
-  simpa using this
+  have : x.bv = y.bv := congrArg UInt8.toBitVec hxy
+  cases x; cases y; simp_all
 
 private theorem ofNat_inj {a b : Nat} (ha : a < 256) (hb : b < 256)
     (h : UInt8.ofNat a = UInt8.ofNat b) : a = b := by
@@ -23,8 +22,6 @@ private theorem ofNat_inj {a b : Nat} (ha : a < 256) (hb : b < 256)
 
 private theorem u8_inj {a b : U8} (h : UInt8.ofNat a.val = UInt8.ofNat b.val) : a = b :=
   UScalar.eq_of_val_eq (ofNat_inj a.lt_succ_max b.lt_succ_max h)
-
-private theorem be32_length (n : Nat) : (be32 n).length = 4 := rfl
 
 private theorem be32_inj {a b : U32} (h : be32 a.val = be32 b.val) : a = b := by
   apply UScalar.eq_of_val_eq
@@ -39,49 +36,54 @@ private theorem be32_inj {a b : U32} (h : be32 a.val = be32 b.val) : a = b := by
   simp only [UInt8.toNat_ofNat'] at h3 h2 h1 h0
   omega
 
-private theorem octetss_length (a : Array (Array U8 23#usize) 36#usize) :
-    (octetss a).flatten.length = 828 := by
-  have : ∀ l : List (Array U8 23#usize), (l.map octets).flatten.length = 23 * l.length := by
-    intro l
-    induction l with
-    | nil => rfl
-    | cons x l ih => simp only [List.map_cons, List.flatten_cons, List.length_append, ih,
-        octets_length, List.length_cons]; simp; omega
-  simp [octetss, this]
+private theorem le16_inj {a b : U16} (h : le16 a.val = le16 b.val) : a = b := by
+  apply UScalar.eq_of_val_eq
+  have ha := a.lt_succ_max
+  have hb := b.lt_succ_max
+  simp only [le16, List.cons.injEq, and_true] at h
+  obtain ⟨h0, h1⟩ := h
+  have h1 := congrArg UInt8.toNat h1
+  have h0 := congrArg UInt8.toNat h0
+  simp only [UInt8.toNat_ofNat'] at h1 h0
+  omega
 
-private theorem octetss_inj {a b : Array (Array U8 23#usize) 36#usize}
-    (h : (octetss a).flatten = (octetss b).flatten) : a = b := by
-  have : ∀ l l' : List (Array U8 23#usize), l.length = l'.length →
-      (l.map octets).flatten = (l'.map octets).flatten → l = l' := by
-    intro l
-    induction l with
-    | nil => intro l' hl _; cases l' <;> simp_all
-    | cons x l ih =>
-      intro l' hl h
-      cases l' with
-      | nil => simp at hl
-      | cons y l' =>
-        simp only [List.map_cons, List.flatten_cons] at h
-        obtain ⟨h1, h2⟩ := List.append_inj h (by simp [octets_length])
-        rw [octets_inj h1, ih l' (by simpa using hl) h2]
-  exact Aeneas.Std.Array.ext _ _ (this _ _ (by simp) h)
+private theorem ends_length (l : List (Array U8 32#usize)) :
+    (l.map octets).flatten.length = 32 * l.length := by
+  induction l with
+  | nil => rfl
+  | cons x l ih =>
+    simp only [List.map_cons, List.flatten_cons, List.length_append, ih, octets_length,
+      List.length_cons]
+    simp; omega
+
+private theorem ends_inj : ∀ {l l' : List (Array U8 32#usize)},
+    (l.map octets).flatten = (l'.map octets).flatten → l = l'
+  | [], [], _ => rfl
+  | [], _ :: _, h => by
+    have := congrArg List.length h; simp only [ends_length] at this; simp at this
+  | _ :: _, [], h => by
+    have := congrArg List.length h; simp only [ends_length] at this; simp at this
+  | x :: l, y :: l', h => by
+    simp only [List.map_cons, List.flatten_cons] at h
+    obtain ⟨h1, h2⟩ := List.append_inj h (by simp [octets_length])
+    rw [octets_inj h1, ends_inj h2]
 
 private theorem bytes_length (a : HashInput) : a.bytes.length =
     match a with
-    | .chain .. => 48
-    | .leaf .. => 852
-    | .node .. => 70
-    | .message .. => 80 := by
+    | .chain .. => 57
+    | .leaf _ _ ends => 24 + 32 * ends.length
+    | .node .. => 88
+    | .message .. => 82 := by
   cases a <;>
-    simp [-List.length_flatten, HashInput.bytes, chainInput, treeInput, messageInput, le32,
-      be32_length, octets_length, octetss_length]
+    simp [-List.length_flatten, HashInput.bytes, chainInput, treeInput, messageInput, le32, le16,
+      be32, octets_length, ends_length]
+  omega
 
-theorem hash_inputs_distinct (a b : HashInput) (h : a.bytes = b.bytes) : a = b := by
-  cases a <;> cases b <;>
-    try (have hh := congrArg List.length h
-         rw [bytes_length, bytes_length] at hh
-         cases hh
-         done)
+theorem hash_inputs_distinct (a b : HashInput) (ha : a.Valid) (hb : b.Valid)
+    (h : a.bytes = b.bytes) : a = b := by
+  have hh := congrArg List.length h
+  rw [bytes_length, bytes_length] at hh
+  cases a <;> cases b <;> simp only at hh <;> try omega
   · -- chain
     simp only [HashInput.bytes, chainInput, List.append_assoc] at h
     obtain ⟨hp, h⟩ := List.append_inj h (by simp [octets_length])
@@ -95,7 +97,21 @@ theorem hash_inputs_distinct (a b : HashInput) (h : a.bytes = b.bytes) : a = b :
     obtain ⟨hp, h⟩ := List.append_inj h (by simp [octets_length])
     simp only [List.cons_append, List.nil_append, List.cons.injEq, true_and] at h
     obtain ⟨hl, h⟩ := List.append_inj h rfl
-    rw [octets_inj hp, be32_inj hl, octetss_inj h]
+    rw [octets_inj hp, be32_inj hl, ends_inj h]
+  · -- leaf vs node
+    simp only [HashInput.bytes, treeInput, List.append_assoc] at h
+    obtain ⟨_, h⟩ := List.append_inj h (by simp [octets_length])
+    simp only [List.cons_append, List.nil_append, List.cons.injEq, true_and] at h
+    have := ofNat_inj (by omega) (by scalar_tac) h.1
+    simp only [HashInput.Valid] at hb
+    omega
+  · -- node vs leaf
+    simp only [HashInput.bytes, treeInput, List.append_assoc] at h
+    obtain ⟨_, h⟩ := List.append_inj h (by simp [octets_length])
+    simp only [List.cons_append, List.nil_append, List.cons.injEq, true_and] at h
+    have := ofNat_inj (by scalar_tac) (by omega) h.1
+    simp only [HashInput.Valid] at ha
+    omega
   · -- node
     simp only [HashInput.bytes, treeInput, List.append_assoc] at h
     obtain ⟨hp, h⟩ := List.append_inj h (by simp [octets_length])
@@ -109,10 +125,14 @@ theorem hash_inputs_distinct (a b : HashInput) (h : a.bytes = b.bytes) : a = b :
     obtain ⟨hs, h⟩ := List.append_inj h (by simp [octets_length])
     obtain ⟨hp, h⟩ := List.append_inj h (by simp [octets_length])
     simp only [List.cons_append, List.nil_append, List.cons.injEq, true_and] at h
-    obtain ⟨hl, h⟩ := List.append_inj h (by simp [le32, be32_length])
-    rw [octets_inj hs, octets_inj hp, be32_inj (List.reverse_injective hl), octets_inj h]
+    obtain ⟨hl, h⟩ := List.append_inj h (by simp [le32, be32])
+    obtain ⟨ht, h⟩ := List.append_inj h rfl
+    rw [octets_inj hs, octets_inj hp, be32_inj (List.reverse_injective hl), le16_inj ht,
+      octets_inj h]
 
-theorem hash_inputs_distinct.witness : ∃ a b : HashInput, a.bytes = b.bytes :=
-  ⟨.chain default 0#u32 0#u8 0#u8 default, _, rfl⟩
+theorem hash_inputs_distinct.witness :
+    ∃ a b : HashInput, a.Valid ∧ b.Valid ∧ a.bytes = b.bytes :=
+  ⟨.chain default 0#u32 0#u8 0#u8 default, .chain default 0#u32 0#u8 0#u8 default,
+    trivial, trivial, rfl⟩
 
 end SolanaWinternitz

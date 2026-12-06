@@ -3,6 +3,7 @@ import Spec.Bridge
 import Spec.Extracted.SolanaWinternitz.Funs
 import Spec.Extracted.SolanaWinternitz.FunsExternal
 import Spec.Extracted.SolanaWinternitz.Types
+import Spec.Extracted.SolanaWinternitz.TypesExternal
 import Spec.ExtractedVectors
 import Spec.Keccak
 import Spec.Vectors
