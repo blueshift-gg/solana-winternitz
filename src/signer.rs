@@ -101,9 +101,10 @@ impl<K: RawKey> SigningKey<K> {
     const LEN: usize = SALT + K::Encoding::SALT_LEN;
 
     /// Write a new key file for the key derived from `seed`, starting at
-    /// `next_leaf`: 0 for a fresh seed. A seed restored after its file was
-    /// lost must start after the last leaf the chain accepted, or past every
-    /// leaf it may have signed. Refuses an existing file.
+    /// `next_leaf`: 0 for a fresh seed. One seed, one key file: two files of
+    /// one seed sign the same leaves. A seed restored after its file was lost
+    /// must start past every leaf it may have signed, including signatures in
+    /// transactions that never landed. Refuses an existing file.
     pub fn create(
         path: impl AsRef<Path>,
         seed: &[u8; SEED_LEN],
@@ -131,8 +132,10 @@ impl<K: RawKey> SigningKey<K> {
             last_salt: std::vec![0; K::Encoding::SALT_LEN],
             failed: false,
         };
-        file.write_all(&signer.record())?;
-        file.sync_all()?;
+        let mut record = signer.record();
+        let written = file.write_all(&record).and_then(|()| file.sync_all());
+        crate::hazmat::wipe(&mut record);
+        written?;
         sync_dir(&signer.path)?;
         Ok(signer)
     }

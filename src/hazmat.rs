@@ -10,7 +10,7 @@
 //! height, so one seed's keys under two schemes share no chain.
 
 use core::marker::PhantomData;
-use std::vec::Vec;
+use std::{boxed::Box, vec::Vec};
 
 pub use crate::signer::SigningKey;
 use crate::{
@@ -99,7 +99,8 @@ pub fn sample_salt<H: Hash, E: Encoding>(
 /// `P` from `H(seed ‖ tag ‖ E::DOMAIN ‖ height)` and chain `i` of leaf `l`
 /// from `H(seed ‖ tag ‖ E::DOMAIN ‖ height ‖ l ‖ i)`. Wipes the seed on drop.
 pub struct Leaves<H, E> {
-    seed: [u8; SEED_LEN],
+    /// Boxed, so moving the key moves no copy of the seed.
+    seed: Box<[u8; SEED_LEN]>,
     height: u8,
     parameter: [u8; PARAMETER_LEN],
     scheme: PhantomData<(H, E)>,
@@ -107,7 +108,7 @@ pub struct Leaves<H, E> {
 
 impl<H, E> Drop for Leaves<H, E> {
     fn drop(&mut self) {
-        wipe(&mut self.seed);
+        wipe(&mut self.seed[..]);
     }
 }
 
@@ -120,7 +121,7 @@ impl<H: Hash, E: Encoding> Leaves<H, E> {
     pub fn new(seed: &[u8; SEED_LEN], height: u8) -> Self {
         assert!(height < 32, "leaf indices are u32");
         let mut leaves = Self {
-            seed: *seed,
+            seed: Box::new(*seed),
             height,
             parameter: [0; PARAMETER_LEN],
             scheme: PhantomData,
@@ -140,7 +141,7 @@ impl<H: Hash, E: Encoding> Leaves<H, E> {
     }
 
     fn derive(&self, input: &[u8]) -> [u8; 32] {
-        H::hashv(&[&self.seed, DERIVE, &E::DOMAIN, &[self.height], input])
+        H::hashv(&[&self.seed[..], DERIVE, &E::DOMAIN, &[self.height], input])
     }
 
     /// The chains of `leaf`, each walked from its start to `to(i)`, end to end.
