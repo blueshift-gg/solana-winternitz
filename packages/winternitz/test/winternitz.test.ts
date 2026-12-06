@@ -1,4 +1,4 @@
-import { expect, test } from 'bun:test';
+import { expect, spyOn, test } from 'bun:test';
 import sampled from '../../../tests/sampled.json' with { type: 'json' };
 import vectors from '../../../tests/vectors.json' with { type: 'json' };
 import { spawn } from 'node:child_process';
@@ -7,7 +7,8 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { runInNewContext } from 'node:vm';
-import { type ErrorCode, CryptoError, MESSAGE_LEN, PARAMETER_LEN, PUBLIC_KEY_LEN, SIGNATURE_LEN, Signature, VerifyingKey } from '../src/index.js';
+import * as crypto from 'node:crypto';
+import { type ErrorCode, CryptoError, MESSAGE_LEN, PARAMETER_LEN, PUBLIC_KEY_LEN, SIGNATURE_LEN, VerifyingKey } from '../src/index.js';
 import { type SigningErrorCode, SigningError, SigningKey } from '../src/signer.js';
 import { SecretKey } from '../src/hazmat.js';
 import { node } from '../src/primitives.js';
@@ -23,6 +24,7 @@ function expectCode(action: () => unknown, code: ErrorCode | SigningErrorCode): 
 
 const hex = (data: Uint8Array) => Array.from(data, (b) => b.toString(16).padStart(2, '0')).join('');
 const fromHex = (text: string) => Uint8Array.from(text.match(/../g) ?? [], (b) => parseInt(b, 16));
+const seed = (n: number) => new Uint8Array(32).fill(n);
 
 test('the public root bundles and verifies without Node or Bun globals', async () => {
   const result = await Bun.build({
@@ -38,7 +40,7 @@ test('using releases the lock on normal and exceptional exit', () => {
   const path = join(dir, 'once.key');
   try {
     {
-      using signer = SigningKey.create(path);
+      using signer = SigningKey.create(path, seed(1), 0);
       expect(signer.remaining()).toBe(1);
       expectCode(() => SigningKey.open(path), 'Locked');
     }
@@ -53,40 +55,46 @@ test('using releases the lock on normal and exceptional exit', () => {
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
-test('explicit randomness cannot mutate retries, reenter signing, or release the lock', () => {
+test('randomness cannot mutate retries, reenter signing, or release the lock', () => {
   const dir = mkdtempSync(join(tmpdir(), 'solana-winternitz-rng-'));
   const path = join(dir, 'once.key');
   const message = new Uint8Array(MESSAGE_LEN).fill(7);
   const original = message.slice();
+  const fill = spyOn(crypto, 'randomFillSync');
   try {
-    using signer = SigningKey.create(path);
+    using signer = SigningKey.create(path, seed(1), 0);
     const salt = acceptedSalt(signer.verifyingKey().toBytes().subarray(32), 0, message);
     let retained: Uint8Array | undefined;
-    const signature = signer.signWithRng(message, (out) => {
+    fill.mockImplementation(((out: Uint8Array) => {
       expectCode(() => signer.sign(new Uint8Array(MESSAGE_LEN)), 'Unusable');
       expectCode(() => signer.close(), 'Unusable');
       expectCode(() => SigningKey.open(path), 'Locked');
       message.fill(0);
       out.set(salt);
       retained = out;
-    });
+      return out;
+    }) as typeof crypto.randomFillSync);
+    const signature = signer.sign(message);
     retained!.fill(0);
-    const retryRng = () => { throw new Error('retry must not request entropy'); };
-    expect(signer.signWithRng(original, retryRng).toBytes()).toEqual(signature.toBytes());
+    fill.mockImplementation(() => { throw new Error('retry must not request entropy'); });
+    expect(signer.sign(original)).toEqual(signature);
     signer.verifyingKey().verify(original, signature);
     signer.close();
     using reopened = SigningKey.open(path);
-    expect(reopened.signWithRng(original, retryRng).toBytes()).toEqual(signature.toBytes());
-  } finally { rmSync(dir, { recursive: true, force: true }); }
+    expect(reopened.sign(original)).toEqual(signature);
+  } finally { fill.mockRestore(); rmSync(dir, { recursive: true, force: true }); }
 });
 
 // The same verify-only known answers the Rust `verify_vectors` test checks.
 test('the shared vector file has every case', () => {
   expect(vectors.cases.length).toBe(5);
 });
+test('the vectors\' key is derived from their seed as in Rust', () => {
+  expect(hex(SecretKey.fromSeed(seed(7)).verifyingKey().toBytes())).toBe(vectors.public_key);
+});
 test.each(vectors.cases)('vector: $name', ({ message, signature, valid }) => {
   const key = VerifyingKey.fromBytes(fromHex(vectors.public_key));
-  const sig = Signature.fromBytes(fromHex(signature));
+  const sig = fromHex(signature);
   if (valid) expect(() => key.verify(fromHex(message), sig)).not.toThrow();
   else expectCode(() => key.verify(fromHex(message), sig), 'InvalidSignature');
 });
@@ -110,23 +118,24 @@ function acceptedSalt(parameter: Uint8Array, leaf: number, message: Uint8Array):
 
 test('one-bit mutations at each fixture byte are rejected', () => {
   const record = readFileSync(new URL('../../../tests/winternitz.key', import.meta.url));
-  const input = record.subarray(25, 57);
-  const pk = SecretKey.fromSecrets(record.subarray(82), record.subarray(2, 20)).verifyingKey();
-  const w = { signature: sampled.one_time_signature, message: hex(input), public_key: hex(pk.toBytes()) };
+  const input = record.subarray(38, 70);
+  const pk = SecretKey.fromSeed(record.subarray(1, 33)).verifyingKey();
+  expect(hex(pk.toBytes())).toBe(sampled.public_key);
+  const w = { signature: sampled.one_time_signature, message: hex(input), public_key: sampled.public_key };
   for (let i = 0; i < SIGNATURE_LEN; i++) {
     const bad = fromHex(w.signature);
     bad[i]! ^= 1;
-    expectCode(() => (pk).verify(input, Signature.fromBytes(bad)), 'InvalidSignature');
+    expectCode(() => (pk).verify(input, bad), 'InvalidSignature');
   }
   for (let i = 0; i < PUBLIC_KEY_LEN; i++) {
     const bad = fromHex(w.public_key);
     bad[i]! ^= 1;
-    expectCode(() => (VerifyingKey.fromBytes(bad)).verify(input, Signature.fromBytes(fromHex(w.signature))), 'InvalidSignature');
+    expectCode(() => (VerifyingKey.fromBytes(bad)).verify(input, fromHex(w.signature)), 'InvalidSignature');
   }
   for (let i = 0; i < MESSAGE_LEN; i++) {
     const bad = fromHex(w.message);
     bad[i]! ^= 1;
-    expectCode(() => (pk).verify(bad, Signature.fromBytes(fromHex(w.signature))), 'InvalidSignature');
+    expectCode(() => (pk).verify(bad, fromHex(w.signature)), 'InvalidSignature');
   }
 
 });
@@ -136,20 +145,20 @@ test('the one-time signer signs one message', () => {
   const path = join(dir, 'once.key');
   const m = (n: number) => new Uint8Array(MESSAGE_LEN).fill(n);
   try {
-    const signer = SigningKey.create(path);
+    const signer = SigningKey.create(path, seed(1), 0);
     expect(signer.remaining()).toBe(1);
-    expectCode(() => SigningKey.create(path), 'Locked');
+    expectCode(() => SigningKey.create(path, seed(1), 0), 'Locked');
     const sig = signer.sign(m(5));
     signer.verifyingKey().verify(m(5), sig);
-    expect(signer.sign(m(5)).toBytes()).toEqual(sig.toBytes());
+    expect(signer.sign(m(5))).toEqual(sig);
     expectCode(() => signer.sign(m(6)), 'Exhausted');
     expect(signer.remaining()).toBe(0);
     signer.close();
     expectCode(() => signer.sign(m(5)), 'Unusable');
-    expectCode(() => SigningKey.create(path), 'Exists');
+    expectCode(() => SigningKey.create(path, seed(1), 0), 'Exists');
     expectCode(() => SigningKey.open(join(dir, 'none.key')), 'Missing');
     const again = SigningKey.open(path);
-    expect(again.sign(m(5)).toBytes()).toEqual(sig.toBytes());
+    expect(again.sign(m(5))).toEqual(sig);
     expectCode(() => again.sign(m(6)), 'Exhausted');
     again.close();
     // A truncated record and a self-contradicting one are refused.
@@ -157,9 +166,11 @@ test('the one-time signer signs one message', () => {
     writeFileSync(path, record.subarray(0, record.length - 1));
     expectCode(() => SigningKey.open(path), 'Corrupt');
     const contradiction = Buffer.from(record);
-    contradiction.writeUInt32BE(0, 2 + PARAMETER_LEN);
+    contradiction.writeUInt32BE(0, 33);
     writeFileSync(path, contradiction);
     expectCode(() => SigningKey.open(path), 'Corrupt');
+    // Restoring a seed past its only leaf is refused.
+    expectCode(() => SigningKey.create(join(dir, 'past.key'), seed(1), 2), 'InvalidLeaf');
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
@@ -174,7 +185,7 @@ test('leaves and Merkle nodes cannot share a hash domain', () => {
 test('the lock dies with its holder', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'solana-winternitz-'));
   const path = join(dir, 'once.key');
-  SigningKey.create(path).close();
+  SigningKey.create(path, seed(1), 0).close();
   const source = new URL('../src/signer.ts', import.meta.url).pathname;
   const holder = spawn(process.execPath, [
     '-e',
@@ -198,25 +209,23 @@ test('the key file written by the Rust crate opens here', () => {
   const record = readFileSync(path);
   const once = SigningKey.open(path);
   expect(once.remaining()).toBe(0);
-  expect(hex(once.sign(record.subarray(25, 57)).toBytes())).toBe(sampled.one_time_signature);
+  expect(hex(once.sign(record.subarray(38, 70)))).toBe(sampled.one_time_signature);
   expect(readFileSync(path)).toEqual(record);
   once.close();
   rmSync(dir, { recursive: true });
 });
 
 test('inputs are range-checked', () => {
-  const p = new Uint8Array(PARAMETER_LEN);
   const m = new Uint8Array(MESSAGE_LEN);
   const salt = new Uint8Array(25);
-  const key = SecretKey.fromSecrets(new Uint8Array(1152), p);
-  expectCode(() => key.signAtWithSalt(0, new Uint8Array(31), salt), 'InvalidLength');
-  expectCode(() => key.signAtWithSalt(1, m, salt), 'InvalidEncoding');
-  expectCode(() => key.signAtWithSalt(0, m, new Uint8Array(20)), 'InvalidLength');
-  expectCode(() => (VerifyingKey.fromBytes(new Uint8Array(50))).verify(new Uint8Array(33), Signature.fromBytes(new Uint8Array(1177))), 'InvalidLength');
-  expectCode(() => SecretKey.fromSecrets(new Uint8Array(32), p), 'InvalidLength');
-  expectCode(() => SecretKey.fromSecrets(new Uint8Array(2 * 1152), p), 'InvalidLength');
-  expectCode(() => SecretKey.fromSecrets(new Uint8Array(1152), new Uint8Array(17)), 'InvalidLength');
-  expectCode(() => Signature.fromBytes(new Uint8Array(1176)), 'InvalidLength');
+  const key = SecretKey.fromSeed(new Uint8Array(32));
+  expectCode(() => key.signWithSalt(0, new Uint8Array(31), salt), 'InvalidLength');
+  expectCode(() => key.signWithSalt(1, m, salt), 'InvalidEncoding');
+  expectCode(() => key.signWithSalt(0, m, new Uint8Array(20)), 'InvalidLength');
+  expectCode(() => (VerifyingKey.fromBytes(new Uint8Array(50))).verify(new Uint8Array(33), new Uint8Array(1177)), 'InvalidLength');
+  expectCode(() => SecretKey.fromSeed(new Uint8Array(31)), 'InvalidLength');
+  expectCode(() => SecretKey.fromSeed(new Uint8Array(33)), 'InvalidLength');
+  expectCode(() => (VerifyingKey.fromBytes(new Uint8Array(50))).verify(m, new Uint8Array(1176)), 'InvalidLength');
   expectCode(() => VerifyingKey.fromBytes(new Uint8Array(40)), 'InvalidLength');
 });
 
@@ -225,16 +234,11 @@ test('encoded values own their bytes and failures have stable codes', () => {
   const key = VerifyingKey.fromBytes(bytes);
   bytes.fill(0); key.toBytes().fill(0);
   expect(key.toBytes()).toEqual(new Uint8Array(50).fill(7));
-  for (const type of [Signature]) {
-    const encoded = new Uint8Array(type.BYTE_LEN).fill(9);
-    const signature = type.fromBytes(encoded);
-    encoded.fill(0); signature.toBytes().fill(0);
-    expect(signature.toBytes()).toEqual(new Uint8Array(type.BYTE_LEN).fill(9));
-    try { key.verify(new Uint8Array(31), signature); throw new Error('accepted'); }
-    catch (error) { expect(error).toBeInstanceOf(CryptoError); expect((error as CryptoError).code).toBe('InvalidLength'); }
-    try { key.verify(new Uint8Array(32), signature); throw new Error('accepted'); }
-    catch (error) { expect(error).toBeInstanceOf(CryptoError); expect((error as CryptoError).code).toBe('InvalidSignature'); }
-  }
+  const signature = new Uint8Array(SIGNATURE_LEN).fill(9);
+  try { key.verify(new Uint8Array(31), signature); throw new Error('accepted'); }
+  catch (error) { expect(error).toBeInstanceOf(CryptoError); expect((error as CryptoError).code).toBe('InvalidLength'); }
+  try { key.verify(new Uint8Array(32), signature); throw new Error('accepted'); }
+  catch (error) { expect(error).toBeInstanceOf(CryptoError); expect((error as CryptoError).code).toBe('InvalidSignature'); }
   const dir = mkdtempSync(join(tmpdir(), 'solana-winternitz-'));
   try {
     try { SigningKey.open(join(dir, 'missing')); throw new Error('accepted'); }

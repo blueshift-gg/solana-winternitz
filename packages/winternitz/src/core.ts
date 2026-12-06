@@ -94,29 +94,12 @@ export function leaf(parameter: Uint8Array, leaf: number, salt: Uint8Array, elem
   return x && leafHash(parameter, leaf, endsFromSignature(parameter, leaf, x, elements));
 }
 
-/** Explicit chain starts, in leaf-major, chain-major order. */
-export function start(secrets: Uint8Array, leaf: number, i: number): Uint8Array {
-  const offset = leaf * ELEMENTS_LENGTH + i * ELEMENT_LENGTH;
-  return secrets.subarray(offset, offset + ELEMENT_LENGTH);
-}
-
-export function endsOf(secrets: Uint8Array, parameter: Uint8Array, leaf: number): Uint8Array[] {
-  return Array.from({ length: CHAINS }, (_, i) => walk(parameter, leaf, i, 0, POSITIONS - 1, start(secrets, leaf, i)));
-}
-
 export function endsFromSignature(parameter: Uint8Array, leaf: number, x: Uint8Array, elements: Uint8Array): Uint8Array[] {
   return Array.from({ length: CHAINS }, (_, i) =>
     walk(parameter, leaf, i, x[i]!, POSITIONS - 1, elements.subarray(i * ELEMENT_LENGTH, (i + 1) * ELEMENT_LENGTH)),
   );
 }
 
-/** Construction 3 Sig with an already accepted salt. */
-export function signLeaf(secrets: Uint8Array, parameter: Uint8Array, leaf: number, message: Uint8Array, salt: Uint8Array): Uint8Array {
-  const x = encode(salt, parameter, leaf, message);
-  if (!x) throw new CryptoError('InvalidEncoding', 'salt misses the target sum');
-  const elements = Array.from({ length: CHAINS }, (_, i) => walk(parameter, leaf, i, 0, x[i]!, start(secrets, leaf, i)));
-  return concat(salt, ...elements);
-}
 export function sampleSalt(parameter: Uint8Array, leaf: number, message: Uint8Array, fill: FillRandom): Uint8Array {
   const salt = new Uint8Array(SALT_LENGTH);
   for (let trial = 0; trial < MAX_TRIALS; trial++) {
@@ -126,14 +109,67 @@ export function sampleSalt(parameter: Uint8Array, leaf: number, message: Uint8Ar
   throw new SigningError('SaltsExhausted', '2^25 salts missed the target sum; the leaf is spent');
 }
 
-/** Sample a raw key through bounded CSPRNG requests; wipe temporary secrets on every exit. */
-export function generateKey<K>(leaves: number, fromSecrets: (secrets: Uint8Array, parameter: Uint8Array) => K, fill: FillRandom): K {
-  const secrets = new Uint8Array(leaves * ELEMENTS_LENGTH);
-  try {
-    for (let offset = 0; offset < secrets.length; offset += ELEMENTS_LENGTH) fill(secrets.subarray(offset, offset + ELEMENTS_LENGTH));
-    const parameter = new Uint8Array(PARAMETER_LEN);
-    fill(parameter);
-    return fromSecrets(secrets, parameter);
-  } catch (error) { throw signingError(error, 'Random'); }
-  finally { secrets.fill(0); }
+/** The length of the seed every key is derived from. */
+export const SEED_LEN = 32;
+/** Prefixes every derivation input after the seed. */
+const DERIVE = new TextEncoder().encode('solana-winternitz/derive');
+/** Names the encoding in key derivation: target sum `T` is `[0, T lo, T hi]`. */
+const DOMAIN = Uint8Array.of(0, TARGET_SUM & 0xff, TARGET_SUM >> 8);
+
+/** The one-time keys of a `2^height`-leaf instance, derived from a seed:
+ * `P` from `H(seed ‖ tag ‖ DOMAIN ‖ height)` and chain `i` of leaf `l` from
+ * `H(seed ‖ tag ‖ DOMAIN ‖ height ‖ l ‖ i)`. */
+export class Leaves {
+  readonly #seed: Uint8Array;
+  readonly #height: number;
+  readonly #parameter: Uint8Array;
+
+  /** Derive the instance's `P`; chain starts are derived as they are used. */
+  constructor(seed: Uint8Array, height: number) {
+    if (!Number.isInteger(height) || height < 0 || height >= 32) throw new RangeError('leaf indices are u32');
+    this.#seed = bytes(seed, SEED_LEN, 'seed');
+    this.#height = height;
+    this.#parameter = this.#derive(new Uint8Array(0)).slice(0, PARAMETER_LEN);
+  }
+
+  /** A copy of the seed; wipe it after use. */
+  get seed(): Uint8Array { return this.#seed.slice(); }
+
+  /** The public parameter `P`. */
+  get parameter(): Uint8Array { return this.#parameter.slice(); }
+
+  #derive(input: Uint8Array): Uint8Array {
+    const preimage = concat(this.#seed, DERIVE, DOMAIN, Uint8Array.of(this.#height), input);
+    try { return keccak_256(preimage); } finally { preimage.fill(0); }
+  }
+
+  #check(leaf: number): void {
+    if (!Number.isInteger(leaf) || leaf < 0 || leaf >= 2 ** this.#height) throw new CryptoError('InvalidEncoding', `leaf: expected 0..${2 ** this.#height}`);
+  }
+
+  /** The chains of `leaf`, each walked from its start to `to(i)`. */
+  #walk(leaf: number, to: (i: number) => number): Uint8Array[] {
+    const input = concat(u32be(leaf), new Uint8Array(1));
+    return Array.from({ length: CHAINS }, (_, i) => {
+      input[4] = i;
+      const start = this.#derive(input);
+      const element = walk(this.#parameter, leaf, i, 0, to(i), start);
+      if (element !== start) start.fill(0);
+      return element;
+    });
+  }
+
+  /** The public leaf of `leaf`: the hash of its chain ends. */
+  leaf(leaf: number): Uint8Array {
+    this.#check(leaf);
+    return leafHash(this.#parameter, leaf, this.#walk(leaf, () => POSITIONS - 1));
+  }
+
+  /** The one-time signature `salt ‖ elements` at `leaf` with an accepted salt. */
+  sign(leaf: number, message: Uint8Array, salt: Uint8Array): Uint8Array {
+    this.#check(leaf);
+    const x = encode(bytes(salt, SALT_LENGTH, 'salt'), this.#parameter, leaf, bytes(message, MESSAGE_LEN, 'message'));
+    if (!x) throw new CryptoError('InvalidEncoding', 'salt misses the target sum');
+    return concat(salt, ...this.#walk(leaf, (i) => x[i]!));
+  }
 }

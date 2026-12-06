@@ -18,7 +18,7 @@ export class CryptoError extends Error {
 /** Fill an entire buffer using a CSPRNG, or throw if entropy is unavailable. */
 export type FillRandom = (bytes: Uint8Array) => void;
 
-export type SigningErrorCode = 'Exists' | 'Missing' | 'Locked' | 'Corrupt' | 'LeafBelowMinimum' | 'InvalidLeaf' | 'Exhausted' | 'SaltsExhausted' | 'Random' | 'Unusable' | 'Io';
+export type SigningErrorCode = 'Exists' | 'Missing' | 'Locked' | 'Corrupt' | 'InvalidLeaf' | 'Exhausted' | 'SaltsExhausted' | 'Random' | 'Unusable' | 'Io';
 
 /** A signing or persistence failure; `code` is stable and `message` is explanatory. */
 export class SigningError extends Error {
