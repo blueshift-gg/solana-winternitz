@@ -38,10 +38,10 @@ structure hash.Hash (Self : Type _) where
 structure encoding.sealed.Sealed (Self : Type _) where
 
 /-- Trait declaration: [solana_winternitz::encoding::Encoding]
-    Source: 'src/encoding.rs', lines 21:0-45:1
+    Source: 'src/encoding.rs', lines 20:0-45:1
     Visibility: public -/
-structure encoding.Encoding (Self : Type _) (Self_Codeword : Type _)
-  (Self_Signature : Type _) (Self_Clause5_Error : Type _) where
+structure encoding.Encoding (Self : Type _) (Self_Codeword : Type _) where
+  DOMAIN : Result (Array Std.U8 3#usize)
   CHAINS : Result Std.Usize
   TOP : Result Std.U8
   SALT_LEN : Result Std.Usize
@@ -50,13 +50,6 @@ structure encoding.Encoding (Self : Type _) (Self_Codeword : Type _)
   sealedSealedInst : encoding.sealed.Sealed Self
   coreconvertAsRefSelf_CodewordSliceU8Inst : core.convert.AsRef Self_Codeword
     (Slice Std.U8)
-  coremarkerCopyInst : core.marker.Copy Self_Signature
-  coreconvertAsRefSelf_SignatureSliceU8Inst : core.convert.AsRef Self_Signature
-    (Slice Std.U8)
-  coreconvertAsMutSelf_SignatureSliceU8Inst : core.convert.AsMut Self_Signature
-    (Slice Std.U8)
-  coreconvertTryFromSelf_SignatureSharedSliceU8Self_Clause5_ErrorInst :
-    core.convert.TryFrom Self_Signature (Slice Std.U8) Self_Clause5_Error
   encode : forall {H : Type} (hashHashInst : hash.Hash H), Array Std.U8
     18#usize → Std.U32 → Slice Std.U8 → Array Std.U8 32#usize → Result
     (Option Self_Codeword)
@@ -67,27 +60,6 @@ structure encoding.Encoding (Self : Type _) (Self_Codeword : Type _)
 @[reducible]
 def encoding.TargetSum (T : Std.U16) := Unit
 
-/-- [solana_winternitz::generic::Signature]
-    Source: 'src/lib.rs', lines 200:4-200:61
-    Visibility: public -/
-@[reducible]
-def generic.Signature (N : Std.Usize) := Array Std.U8 N
-
-/-- [solana_winternitz::generic::{impl core::convert::TryFrom<&'_0 [u8], solana_winternitz::Error> for solana_winternitz::generic::Signature<N>}::try_from::{closure}]
-    Source: 'src/lib.rs', lines 128:61-128:85; this code is generated from a macro invocation at: 'src/lib.rs', lines 202:4-202:50 -/
-@[reducible]
-def generic.TryFromSignatureShared0SliceU8Error.try_from.closure (N :
-  Std.Usize) :=
-Unit
-
-/-- [solana_winternitz::Error]
-    Source: 'src/lib.rs', lines 49:0-55:1
-    Visibility: public -/
-@[discriminant isize]
-inductive Error where
-| InvalidSignature : Error
-| InvalidLength : Error
-
 /-- [solana_winternitz::encoding::Checksum]
     Source: 'src/encoding.rs', lines 104:0-104:33
     Visibility: public -/
@@ -95,20 +67,28 @@ inductive Error where
 def encoding.Checksum (W : Std.U8) := Unit
 
 /-- [solana_winternitz::generic::VerifyingKey]
-    Source: 'src/lib.rs', lines 157:4-157:88
+    Source: 'src/lib.rs', lines 72:4-72:77
     Visibility: public -/
 def generic.VerifyingKey (H : Type _) (E : Type _) :=
   Array Std.U8 50#usize × core.marker.PhantomData (H × E)
 
+/-- [solana_winternitz::Error]
+    Source: 'src/lib.rs', lines 46:0-52:1
+    Visibility: public -/
+@[discriminant isize]
+inductive Error where
+| InvalidSignature : Error
+| InvalidLength : Error
+
 /-- [solana_winternitz::generic::{impl core::convert::TryFrom<&'_0 [u8], solana_winternitz::Error> for solana_winternitz::generic::VerifyingKey<H, E>}::try_from::{closure}]
-    Source: 'src/lib.rs', lines 128:61-128:85; this code is generated from a macro invocation at: 'src/lib.rs', lines 159:4-159:66 -/
+    Source: 'src/lib.rs', lines 93:41-93:65 -/
 @[reducible]
 def generic.TryFromVerifyingKeyShared0SliceU8Error.try_from.closure (H :
   Type _) (E : Type _) :=
 Unit
 
 /-- [solana_winternitz::primitives::Chain]
-    Source: 'src/primitives.rs', lines 81:0-81:76 -/
+    Source: 'src/primitives.rs', lines 84:0-84:76 -/
 def primitives.Chain (H : Type _) :=
   Array Std.U8 57#usize × core.marker.PhantomData H
 

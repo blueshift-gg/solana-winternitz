@@ -15,43 +15,44 @@ namespace SolanaWinternitz
 
 open Aeneas.Std Spec.Bridge Spec.Winternitz solana_winternitz
 
-/-- **Claim 1, the verifier.** For every key, digest and signature, `verify` returns — it
-never panics — and returns `Ok` exactly when Construction 3's Ver accepts
-(`Spec.Winternitz.verify`) over the same hash and encoding; every other input gets
-`InvalidSignature`. -/
-theorem verify_correct {S Self Cw Sig Err : Type} (h : hash.Hash S) (H : List UInt8 → List UInt8)
-    (hH : Models h H) (inst : encoding.Encoding Self Cw Sig Err) (E : Encoding)
+/-- **Claim 1, the verifier.** For every key, digest and signature byte slice, `verify`
+returns — it never panics — `InvalidLength` exactly when the slice is not the encoding's
+signature length (`ρ ‖ σ`, `saltLen + 32 · chains` bytes); otherwise `Ok` exactly when
+Construction 3's Ver accepts (`Spec.Winternitz.verify`) over the same hash and encoding,
+and `InvalidSignature` when it refuses. -/
+theorem verify_correct {S Self Cw : Type} (h : hash.Hash S) (H : List UInt8 → List UInt8)
+    (hH : Models h H) (inst : encoding.Encoding Self Cw) (E : Encoding)
     (hE : EncodingModels inst E) (pk : generic.VerifyingKey S Self) (m : Array U8 32#usize)
-    (sig : Sig) (s : Slice U8) (back : Slice U8 → Sig)
-    (hs : inst.coreconvertAsMutSelf_SignatureSliceU8Inst.as_mut sig = Result.ok (s, back)) :
-    generic.VerifyingKey.verify h inst pk m sig = Result.ok
-      (if verify H E (octets pk.1) (octets m) (bytes s.val) then core.result.Result.Ok ()
+    (s : Slice U8) :
+    generic.VerifyingKey.verify h inst pk m s = Result.ok
+      (if s.val.length ≠ E.saltLen + 32 * E.chains then
+        core.result.Result.Err Error.InvalidLength
+       else if verify H E (octets pk.1) (octets m) (bytes s.val) then core.result.Result.Ok ()
        else core.result.Result.Err Error.InvalidSignature) := sorry
 
 theorem verify_correct.witness :
-    ∃ (S Self Cw Sig Err : Type) (h : hash.Hash S) (H : List UInt8 → List UInt8)
-      (inst : encoding.Encoding Self Cw Sig Err) (E : Encoding) (_pk : generic.VerifyingKey S Self)
-      (_m : Array U8 32#usize) (sig : Sig) (s : Slice U8) (back : Slice U8 → Sig),
-      Models h H ∧ EncodingModels inst E ∧
-        inst.coreconvertAsMutSelf_SignatureSliceU8Inst.as_mut sig = Result.ok (s, back) := sorry
+    ∃ (S Self Cw : Type) (h : hash.Hash S) (H : List UInt8 → List UInt8)
+      (inst : encoding.Encoding Self Cw) (E : Encoding) (_pk : generic.VerifyingKey S Self)
+      (_m : Array U8 32#usize) (_s : Slice U8),
+      Models h H ∧ EncodingModels inst E := sorry
 
 /-- **Claim 2, the leaf.** For every input with the encoding's lengths (every leaf index),
 `primitives::leaf` returns — it never panics — the leaf Construction 3's Ver computes
 (`Spec.Winternitz.leaf`), or `None` exactly when the encoding refuses the salt.
 `solana-xmss` builds on this. -/
-theorem leaf_correct {S Self Cw Sig Err : Type} (h : hash.Hash S) (H : List UInt8 → List UInt8)
-    (hH : Models h H) (inst : encoding.Encoding Self Cw Sig Err) (E : Encoding)
+theorem leaf_correct {S Self Cw : Type} (h : hash.Hash S) (H : List UInt8 → List UInt8)
+    (hH : Models h H) (inst : encoding.Encoding Self Cw) (E : Encoding)
     (hE : EncodingModels inst E) (p : Array U8 18#usize) (leaf : U32) (salt elements : Slice U8)
     (m : Array U8 32#usize) (hsalt : salt.val.length = E.saltLen)
     (helements : elements.val.length = 32 * E.chains) :
     ∃ r, primitives.leaf h inst p leaf salt elements m = Result.ok r ∧
-      r.1.map octets =
+      r.map octets =
         Spec.Winternitz.leaf H E (octets p) leaf.val (bytes salt.val) (bytes elements.val)
           (octets m) := sorry
 
 theorem leaf_correct.witness :
-    ∃ (S Self Cw Sig Err : Type) (h : hash.Hash S) (H : List UInt8 → List UInt8)
-      (inst : encoding.Encoding Self Cw Sig Err) (E : Encoding) (_p : Array U8 18#usize)
+    ∃ (S Self Cw : Type) (h : hash.Hash S) (H : List UInt8 → List UInt8)
+      (inst : encoding.Encoding Self Cw) (E : Encoding) (_p : Array U8 18#usize)
       (_leaf : U32) (salt elements : Slice U8) (_m : Array U8 32#usize),
       Models h H ∧ EncodingModels inst E ∧ salt.val.length = E.saltLen ∧
         elements.val.length = 32 * E.chains := sorry
@@ -81,47 +82,50 @@ theorem node_level_zero {S : Type} (h : hash.Hash S) (p : Array U8 18#usize) (in
 are classical Winternitz at 4 and 8 bits. -/
 theorem encodings_correct :
     (∀ T : U16, T.val ≤ 540 → EncodingModels (TargetSum T) (targetSum T.val)) ∧
-    EncodingModels Checksum4 checksum4 ∧ EncodingModels Checksum8 checksum8 := sorry
+    EncodingModels
+      encoding.Checksum4.Insts.Solana_winternitzEncodingEncodingArrayU867 checksum4 ∧
+    EncodingModels
+      encoding.Checksum8.Insts.Solana_winternitzEncodingEncodingArrayU834 checksum8 := sorry
 
 /-- **Claim 4b, the default scheme.** Claims 1 and 4 together, for what the crate's
-`VerifyingKey` names (`generic::VerifyingKey<Keccak256, TargetSum<388>>`, 1,177-byte
-signatures), over whatever function its hash computes: `verify` never panics and accepts
-exactly what Ver accepts at target sum 388. -/
+`VerifyingKey` names (`generic::VerifyingKey<Keccak256, TargetSum<388>>`), over whatever
+function its hash computes: `verify` never panics, refuses every slice that is not 1,177
+bytes with `InvalidLength`, and otherwise accepts exactly what Ver accepts at target sum
+388. -/
 theorem default_verify_correct {S : Type} (h : hash.Hash S) (H : List UInt8 → List UInt8)
     (hH : Models h H) (pk : generic.VerifyingKey S (encoding.TargetSum 388#u16))
-    (m : Array U8 32#usize) (sig : generic.Signature 1177#usize) :
-    generic.VerifyingKey.verify h (TargetSum 388#u16) pk m sig = Result.ok
-      (if verify H (targetSum 388) (octets pk.1) (octets m) (octets sig)
+    (m : Array U8 32#usize) (s : Slice U8) :
+    generic.VerifyingKey.verify h (TargetSum 388#u16) pk m s = Result.ok
+      (if s.val.length ≠ 1177 then core.result.Result.Err Error.InvalidLength
+       else if verify H (targetSum 388) (octets pk.1) (octets m) (bytes s.val)
        then core.result.Result.Ok () else core.result.Result.Err Error.InvalidSignature) := sorry
 
 theorem default_verify_correct.witness :
     ∃ (S : Type) (h : hash.Hash S) (H : List UInt8 → List UInt8)
       (_pk : generic.VerifyingKey S (encoding.TargetSum 388#u16)) (_m : Array U8 32#usize)
-      (_sig : generic.Signature 1177#usize), Models h H := sorry
+      (_s : Slice U8), Models h H := sorry
 
 /-- **Claim 5, completeness.** Over every hash and every encoding whose codewords have its
 `chains` digits, each at most `top` (claim 6), every signature Construction 3's Sign
-builds (`Spec.Winternitz.sign`) for chains starting at arbitrary 32-byte values is
-accepted by `verify` under the key Gen derives from the same chains (`publicLeaf`). -/
-theorem complete {S Self Cw Sig Err : Type} (h : hash.Hash S) (H : List UInt8 → List UInt8)
-    (hH : Models h H) (inst : encoding.Encoding Self Cw Sig Err) (E : Encoding)
+builds (`Spec.Winternitz.sign`) for chains starting at arbitrary 32-byte values, with a
+salt of the encoding's length, is accepted by `verify` under the key Gen derives from the
+same chains (`publicLeaf`). -/
+theorem complete {S Self Cw : Type} (h : hash.Hash S) (H : List UInt8 → List UInt8)
+    (hH : Models h H) (inst : encoding.Encoding Self Cw) (E : Encoding)
     (hE : EncodingModels inst E) (hcw : Codewords E) (pk : generic.VerifyingKey S Self)
-    (m : Array U8 32#usize) (sig : Sig) (s : Slice U8) (back : Slice U8 → Sig)
-    (hs : inst.coreconvertAsMutSelf_SignatureSliceU8Inst.as_mut sig = Result.ok (s, back))
+    (m : Array U8 32#usize) (s : Slice U8) (hsalt : E.saltLen ≤ s.val.length)
     (starts : List (List UInt8))
     (hstarts : starts.length = E.chains ∧ ∀ x ∈ starts, x.length = 32)
     (hpk : (octets pk.1).take 32 = publicLeaf H E ((octets pk.1).drop 32) 0 starts)
     (hsig : sign H E ((octets pk.1).drop 32) 0 starts ((bytes s.val).take E.saltLen) (octets m) =
       some ((bytes s.val).drop E.saltLen)) :
-    generic.VerifyingKey.verify h inst pk m sig = Result.ok (core.result.Result.Ok ()) := sorry
+    generic.VerifyingKey.verify h inst pk m s = Result.ok (core.result.Result.Ok ()) := sorry
 
 theorem complete.witness :
-    ∃ (S Self Cw Sig Err : Type) (h : hash.Hash S) (H : List UInt8 → List UInt8)
-      (inst : encoding.Encoding Self Cw Sig Err) (E : Encoding) (pk : generic.VerifyingKey S Self)
-      (m : Array U8 32#usize) (sig : Sig) (s : Slice U8) (back : Slice U8 → Sig)
-      (starts : List (List UInt8)),
-      Models h H ∧ EncodingModels inst E ∧ Codewords E ∧
-        inst.coreconvertAsMutSelf_SignatureSliceU8Inst.as_mut sig = Result.ok (s, back) ∧
+    ∃ (S Self Cw : Type) (h : hash.Hash S) (H : List UInt8 → List UInt8)
+      (inst : encoding.Encoding Self Cw) (E : Encoding) (pk : generic.VerifyingKey S Self)
+      (m : Array U8 32#usize) (s : Slice U8) (starts : List (List UInt8)),
+      Models h H ∧ EncodingModels inst E ∧ Codewords E ∧ E.saltLen ≤ s.val.length ∧
         (starts.length = E.chains ∧ ∀ x ∈ starts, x.length = 32) ∧
         (octets pk.1).take 32 = publicLeaf H E ((octets pk.1).drop 32) 0 starts ∧
         sign H E ((octets pk.1).drop 32) 0 starts ((bytes s.val).take E.saltLen) (octets m) =

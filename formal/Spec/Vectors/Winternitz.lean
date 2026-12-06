@@ -28,35 +28,35 @@ def tsDigits (salt : List UInt8) (leaf : Nat) (m : List UInt8) : List Nat :=
 
 -- Construction 6 accepts the valid salt with these digits.
 example : E.encode keccak256 p 0 (validSignature.take 25) validMessage =
-    some [15, 15, 14, 5, 10, 14, 11, 3, 9, 14, 14, 6, 8, 0, 14, 14, 6, 10, 9, 15, 7, 7, 10, 7,
-      13, 9, 15, 15, 13, 15, 14, 6, 10, 15, 13, 13] := by decide +kernel
+    some [15, 15, 8, 11, 6, 14, 14, 13, 15, 13, 7, 14, 0, 14, 12, 6, 2, 12, 11, 5, 13, 12, 11, 4,
+      15, 14, 11, 13, 8, 13, 10, 11, 14, 9, 8, 15] := by decide +kernel
 -- A digit sum below the target and one above it are both refused.
-example : (tsDigits (missedSumSignature.take 25) 0 missedSumMessage).sum = 281 := by
+example : (tsDigits (missedSumSignature.take 25) 0 missedSumMessage).sum = 288 := by
   decide +kernel
 example : E.encode keccak256 p 0 (missedSumSignature.take 25) missedSumMessage = none := by
   decide +kernel
-example : (tsDigits (overshotSignature.take 25) 0 overshotMessage).sum = 403 := by
+example : (tsDigits (overshotSignature.take 25) 0 overshotMessage).sum = 389 := by
   decide +kernel
 example : E.encode keccak256 p 0 (overshotSignature.take 25) overshotMessage = none := by
   decide +kernel
--- Chain 2 is signed at position 14: one step, tweaked with position 15, reaches its end.
-example : walk keccak256 p 0 2 14 1 (element (validSignature.drop 25) 2) =
-    hex "6f39f5d54b38b92612a06ac5574171c1511451f55d572ed802ac19abbb2a3bd6" := by decide +kernel
+-- Chain 5 is signed at position 14: one step, tweaked with position 15, reaches its end.
+example : walk keccak256 p 0 5 14 1 (element (validSignature.drop 25) 5) =
+    hex "2dfd373691e0b16ee730d1743b50e081ca631cf02763f75788ca908790bb48f3" := by decide +kernel
 -- Chains signed at position 15 are already at their end.
 example : walk keccak256 p 0 0 15 0 (element (validSignature.drop 25) 0) =
     (validSignature.drop 25).take elementLen := by decide +kernel
 -- A node at level 3, index 0x01020304.
 example : node keccak256 p 3 0x01020304 (publicKey.take 32) (validSignature.take 32) =
-    hex "18f279b4bcaa06d66a3d6ba1cfe9b800e255c2b3d8af389fb23e28c17c3a73f3" := by decide +kernel
+    hex "c4e34fbe3f6cb3f647098d477a9eebfd16a10edeed71a3f8b1d773412bd9125f" := by decide +kernel
 
 /-! A non-zero leaf index, `0x01020304`, tells the message tweak's little-endian index from
 the chain and tree tweaks' big-endian one (at leaf 0 they coincide). -/
 
 example : tsDigits (validSignature.take 25) 0x01020304 validMessage =
-    [13, 9, 4, 2, 3, 1, 5, 8, 9, 15, 15, 0, 11, 0, 6, 1, 5, 7, 5, 5, 13, 1, 5, 9, 6, 15, 14, 12,
-      8, 11, 6, 6, 15, 15, 2, 5] := by decide +kernel
+    [8, 8, 13, 7, 2, 8, 13, 8, 10, 12, 3, 12, 5, 8, 0, 2, 4, 13, 12, 15, 2, 3, 12, 13, 6, 6, 11,
+      4, 9, 8, 1, 8, 2, 3, 4, 15] := by decide +kernel
 example : walk keccak256 p 0x01020304 5 14 1 (element (validSignature.drop 25) 5) =
-    hex "31b32230036dab505bd02761ba5ca30858f4056183246b9a10ae429f13d20393" := by decide +kernel
+    hex "1a0b58d2aecd2f4d367f21bd8ec15bb1613813a86c3ef43fd9c59485807b0fc7" := by decide +kernel
 
 /-! The classical encodings: no hash, so the kernel checks them on two messages each,
 one sparse (most digits zero, the checksum near its maximum) and one dense. -/
@@ -68,22 +68,25 @@ example : checksum4.encode keccak256 p 0 [] validMessage =
       0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
       0, 0, 0, 0, 0, 0, 0, 5, 4, 3] := by decide +kernel
 example : checksum4.encode keccak256 p 0 [] dense =
-    some [9, 13, 7, 5, 0, 2, 7, 7, 6, 12, 8, 11, 9, 3, 7, 4, 0, 3, 4, 11, 10, 11, 0, 0, 15, 8,
-      11, 10, 4, 5, 12, 7, 2, 3, 6, 11, 10, 4, 12, 3, 8, 3, 11, 14, 2, 5, 14, 8, 13, 11, 1, 1,
-      14, 5, 2, 15, 2, 5, 4, 1, 1, 12, 3, 8, 13, 0, 2] := by decide +kernel
+    some [12, 4, 4, 12, 4, 8, 3, 0, 10, 15, 9, 4, 9, 2, 8, 5, 10, 0, 15, 3, 2, 4, 6, 0, 5, 12, 8,
+      8, 8, 12, 8, 15, 15, 11, 8, 13, 11, 1, 8, 5, 1, 15, 4, 5, 9, 8, 12, 11, 4, 12, 14, 15, 2,
+      0, 11, 9, 5, 1, 13, 7, 5, 0, 1, 6, 13, 14, 1] := by decide +kernel
 example : checksum8.encode keccak256 p 0 [] validMessage =
     some [111, 110, 101, 45, 116, 105, 109, 101, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
       0, 0, 0, 0, 0, 0, 0, 0, 0, 194, 28] := by decide +kernel
 example : checksum8.encode keccak256 p 0 [] dense =
-    some [217, 87, 32, 119, 198, 184, 57, 71, 48, 180, 186, 0, 143, 171, 84, 124, 50, 182, 74,
-      60, 56, 235, 82, 142, 189, 17, 94, 242, 82, 20, 193, 131, 58, 17] := by decide +kernel
+    some [76, 196, 132, 3, 250, 73, 41, 88, 10, 63, 66, 6, 197, 136, 200, 248, 191, 216, 27, 88,
+      241, 84, 137, 188, 196, 254, 2, 155, 21, 125, 5, 97, 252, 16] := by decide +kernel
 
-/-! The signer side (Gen and Sign) on the vector's documented chain starts, byte `i` of the
-1,152 being `(i mod 251) xor 7`: it derives the vector's key and signature. -/
+/-! The signer side (Gen and Sign) on the vector's chain starts, which the Rust derives from
+the seed `0x07 ‖ … ‖ 0x07` as chain `i` of leaf 0 at height 0: Keccak-256 of
+`seed ‖ "solana-winternitz/derive" ‖ DOMAIN ‖ 0 ‖ be32 0 ‖ i`, with `TargetSum<388>`'s
+`DOMAIN = [0, 0x84, 0x01]`. Test data only: key derivation is not claimed. -/
 
 def chainStarts : List (List UInt8) :=
   (List.range 36).map fun c =>
-    (List.range elementLen).map fun j => UInt8.ofNat (((elementLen * c + j) % 251) ^^^ 7)
+    keccak256 (List.replicate 32 7 ++ ascii "solana-winternitz/derive" ++ [0, 0x84, 0x01, 0] ++
+      be32 0 ++ [UInt8.ofNat c])
 
 #guard publicLeaf keccak256 E p 0 chainStarts == publicKey.take elementLen
 #guard sign keccak256 E p 0 chainStarts (validSignature.take 25) validMessage ==
@@ -109,9 +112,9 @@ def ownCodeword (sig m : List UInt8) : Bool :=
 #guard ownCodeword missedSumSignature missedSumMessage
 #guard ownCodeword overshotSignature overshotMessage
 
-/-! Completeness under the classical encodings, on the same chain starts (67 for
-`Checksum<4>`, the first 34 for `Checksum<8>`): Sign then Ver accepts, and a flipped
-message is refused. -/
+/-! Completeness under the classical encodings, on arbitrary chain starts (byte `i` being
+`(i mod 251) xor 7`; 67 for `Checksum<4>`, the first 34 for `Checksum<8>`): Sign then Ver
+accepts, and a flipped message is refused. -/
 
 def starts (n : Nat) : List (List UInt8) :=
   (List.range n).map fun c =>

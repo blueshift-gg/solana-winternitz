@@ -36,7 +36,7 @@ def key (pk : List UInt8) : generic.VerifyingKey Unit (encoding.TargetSum 388#u1
 
 def run (m s : List UInt8) : Result (core.result.Result Unit solana_winternitz.Error) :=
   generic.VerifyingKey.verify keccak (TargetSum 388#u16) (key publicKey) (arr 32#usize m)
-    (arr 1177#usize s)
+    (arr 1177#usize s).to_slice
 
 #guard (run validMessage validSignature).reducesTo (.Ok ())
 #guard (run otherMessage otherSignature).reducesTo (.Err .InvalidSignature)
@@ -47,7 +47,15 @@ def run (m s : List UInt8) : Result (core.result.Result Unit solana_winternitz.E
 #guard !(run flippedMessage flippedSignature).reducesTo (.Ok ())
 -- Another target sum is another scheme.
 #guard (generic.VerifyingKey.verify keccak (TargetSum 387#u16) (arr 50#usize publicKey, ())
-  (arr 32#usize validMessage) (arr 1177#usize validSignature)).reducesTo (.Err .InvalidSignature)
+  (arr 32#usize validMessage) (arr 1177#usize validSignature).to_slice).reducesTo
+  (.Err .InvalidSignature)
+-- A valid signature one byte short or long is refused for its length.
+#guard (generic.VerifyingKey.verify keccak (TargetSum 388#u16) (key publicKey)
+  (arr 32#usize validMessage) (arr 1176#usize (validSignature.take 1176)).to_slice).reducesTo
+  (.Err .InvalidLength)
+#guard (generic.VerifyingKey.verify keccak (TargetSum 388#u16) (key publicKey)
+  (arr 32#usize validMessage) (arr 1178#usize (validSignature ++ [0])).to_slice).reducesTo
+  (.Err .InvalidLength)
 
 -- `node`: the spec and the extracted code agree, and level 0 fails its assertion.
 def p := arr 18#usize (publicKey.drop 32)
@@ -63,8 +71,7 @@ def r := arr 32#usize (validSignature.take 32)
 -- The classical encodings: the extracted `encode` gives the spec's codewords, and the
 -- extracted verifier accepts what the spec signs and refuses another message.
 open Spec.Vectors.Winternitz in
-def classical {Self Cw : Type} {N : Usize}
-    (inst : encoding.Encoding Self Cw (generic.Signature N) solana_winternitz.Error)
+def classical {Self Cw : Type} (inst : encoding.Encoding Self Cw) (N : Usize)
     (E : Spec.Winternitz.Encoding) (m : List UInt8) : Bool :=
   let pk := Spec.Winternitz.publicLeaf Spec.Keccak.keccak256 E Spec.Vectors.Winternitz.p 0
     (starts E.chains) ++ Spec.Vectors.Winternitz.p
@@ -72,11 +79,13 @@ def classical {Self Cw : Type} {N : Usize}
       (starts E.chains) [] m with
   | some σ =>
     let v (m : List UInt8) := generic.VerifyingKey.verify keccak inst
-      ((arr 50#usize pk, ()) : generic.VerifyingKey Unit Self) (arr 32#usize m) (arr N σ)
+      ((arr 50#usize pk, ()) : generic.VerifyingKey Unit Self) (arr 32#usize m) (arr N σ).to_slice
     (v m).reducesTo (.Ok ()) && (v otherMessage).reducesTo (.Err .InvalidSignature)
   | none => false
 
-#guard classical Checksum4 Spec.Winternitz.checksum4 Spec.Vectors.Winternitz.dense
-#guard classical Checksum8 Spec.Winternitz.checksum8 Spec.Vectors.Winternitz.dense
+#guard classical encoding.Checksum4.Insts.Solana_winternitzEncodingEncodingArrayU867 2144#usize
+  Spec.Winternitz.checksum4 Spec.Vectors.Winternitz.dense
+#guard classical encoding.Checksum8.Insts.Solana_winternitzEncodingEncodingArrayU834 1088#usize
+  Spec.Winternitz.checksum8 Spec.Vectors.Winternitz.dense
 
 end Spec.ExtractedVectors

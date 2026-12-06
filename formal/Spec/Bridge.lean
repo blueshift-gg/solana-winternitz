@@ -30,20 +30,20 @@ structure Models {S : Type} (inst : hash.Hash S) (H : List UInt8 → List UInt8)
 
 /-- The Rust `Encoding` implementation `inst` is the spec encoding `E`: its constants are
 `E`'s (`ELEMENTS_LEN` and `SIGNATURE_LEN` as the trait's defaults compute them), it has at
-most 256 chains (chain indices are one byte; the Rust asserts it at compile time), its
-signature type is `SIGNATURE_LEN` bytes, and over any hash `encode` never fails and gives
-`E`'s codeword, `CHAINS` digits long, or refuses exactly when `E` does. -/
-structure EncodingModels {Self Cw Sig Err : Type} (inst : encoding.Encoding Self Cw Sig Err)
+most 67 chains (`primitives::leaf` asserts at compile time that chain indices fit a byte
+and the chain ends fit its 67-element buffer), its salt is at most 32 bytes (the crate's
+are 25 and 0; so no signature length, one-time or with a tree around it, overflows a
+`usize`), and over any hash `encode` never fails and gives `E`'s codeword, `CHAINS` digits
+long, or refuses exactly when `E` does. -/
+structure EncodingModels {Self Cw : Type} (inst : encoding.Encoding Self Cw)
     (E : Spec.Winternitz.Encoding) : Prop where
   chains : ∃ c, inst.CHAINS = Result.ok c ∧ c.val = E.chains
-  chainsLe : E.chains ≤ 256
+  chainsLe : E.chains ≤ 67
   top : ∃ t, inst.TOP = Result.ok t ∧ t.val = E.top
   saltLen : ∃ s, inst.SALT_LEN = Result.ok s ∧ s.val = E.saltLen
+  saltLenLe : E.saltLen ≤ 32
   elementsLen : ∃ n, inst.ELEMENTS_LEN = Result.ok n ∧ n.val = 32 * E.chains
   signatureLen : ∃ n, inst.SIGNATURE_LEN = Result.ok n ∧ n.val = E.saltLen + 32 * E.chains
-  signature : ∀ sig, ∃ s back,
-    inst.coreconvertAsMutSelf_SignatureSliceU8Inst.as_mut sig = Result.ok (s, back) ∧
-      s.val.length = E.saltLen + 32 * E.chains
   encode : ∀ {S : Type} (h : hash.Hash S) (H : List UInt8 → List UInt8), Models h H →
     ∀ (p : Array U8 18#usize) (leaf : U32) (salt : Slice U8) (m : Array U8 32#usize),
       salt.val.length = E.saltLen →
@@ -56,13 +56,7 @@ structure EncodingModels {Self Cw Sig Err : Type} (inst : encoding.Encoding Self
 
 /-- The crate's `TargetSum<T>` implementation. -/
 abbrev TargetSum (T : U16) :=
-  encoding.TargetSum.Insts.Solana_winternitzEncodingEncodingArrayU836Signature1177Error T
-/-- The crate's `Checksum<4>` implementation. -/
-abbrev Checksum4 :=
-  encoding.Checksum4.Insts.Solana_winternitzEncodingEncodingArrayU867Signature2144Error
-/-- The crate's `Checksum<8>` implementation. -/
-abbrev Checksum8 :=
-  encoding.Checksum8.Insts.Solana_winternitzEncodingEncodingArrayU834Signature1088Error
+  encoding.TargetSum.Insts.Solana_winternitzEncodingEncodingArrayU836 T
 
 open Spec.Winternitz in
 /-- What the verifier hashes, by purpose, at the lengths the Rust types fix: a chain step,

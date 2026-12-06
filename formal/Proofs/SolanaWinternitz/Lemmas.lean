@@ -96,7 +96,8 @@ theorem zeroHash_models : Models zeroHash (fun _ => List.replicate 32 0) :=
 /-- An encoding instance for witnesses: `c` chains, top 0, no salt, signatures of `n` bytes,
 and `encode` always gives `cw`. -/
 def constEnc (c el n : Usize) (cw : Option (Array U8 c)) :
-    encoding.Encoding Unit (Array U8 c) (generic.Signature n) solana_winternitz.Error where
+    encoding.Encoding Unit (Array U8 c) where
+  DOMAIN := ok (Array.repeat 3#usize 0#u8)
   CHAINS := ok c
   TOP := ok 0#u8
   SALT_LEN := ok 0#usize
@@ -104,21 +105,10 @@ def constEnc (c el n : Usize) (cw : Option (Array U8 c)) :
   SIGNATURE_LEN := ok n
   sealedSealedInst := {}
   coreconvertAsRefSelf_CodewordSliceU8Inst := Array.Insts.CoreConvertAsRefSlice U8 c
-  coremarkerCopyInst := generic.Signature.Insts.CoreMarkerCopy n
-  coreconvertAsRefSelf_SignatureSliceU8Inst := generic.Signature.Insts.CoreConvertAsRefSliceU8 n
-  coreconvertAsMutSelf_SignatureSliceU8Inst := generic.Signature.Insts.CoreConvertAsMutSliceU8 n
-  coreconvertTryFromSelf_SignatureSharedSliceU8Self_Clause5_ErrorInst :=
-    generic.Signature.Insts.CoreConvertTryFromShared0SliceU8Error n
   encode := fun _ _ _ _ _ => ok cw
 
 /-- The spec encoding of `constEnc 0 0 0 (some [])`. -/
 def emptyEncoding : Encoding := ⟨0, 0, 0, fun _ _ _ _ _ => some []⟩
-
-theorem constEnc_as_mut (c el n : Usize) (cw : Option (Array U8 c)) (sig : generic.Signature n) :
-    (constEnc c el n cw).coreconvertAsMutSelf_SignatureSliceU8Inst.as_mut sig =
-      ok (sig.to_slice, fun s => sig.from_slice s) := by
-  simp [constEnc, generic.Signature.Insts.CoreConvertAsMutSliceU8,
-    generic.Signature.Insts.CoreConvertAsMutSliceU8.as_mut, Array.to_slice_mut, lift]
 
 theorem emptyEnc_models :
     EncodingModels (constEnc 0#usize 0#usize 0#usize (some (Array.repeat 0#usize 0#u8)))
@@ -127,9 +117,9 @@ theorem emptyEnc_models :
   chainsLe := by decide
   top := ⟨_, rfl, rfl⟩
   saltLen := ⟨_, rfl, rfl⟩
+  saltLenLe := by decide
   elementsLen := ⟨_, rfl, rfl⟩
   signatureLen := ⟨_, rfl, rfl⟩
-  signature sig := ⟨_, _, constEnc_as_mut _ _ _ _ sig, by simp [emptyEncoding]⟩
   encode _ _ _ _ _ _ _ _ := ⟨some (Array.repeat 0#usize 0#u8), rfl,
     ⟨_, rfl, by simp [emptyEncoding], by simp [emptyEncoding]⟩⟩
 
@@ -329,6 +319,31 @@ theorem walk_length (H : List UInt8 → List UInt8) (hH : ∀ x, (H x).length = 
   | zero => simpa [walk]
   | succ n ih => simp only [walk]; exact ih _ _ (hH _)
 
+theorem flatten_len32 (k : Nat) (f : Nat → List UInt8) (hf : ∀ i < k, (f i).length = 32) :
+    ((List.range k).map f).flatten.length = 32 * k := by
+  induction k with
+  | zero => simp
+  | succ k ih =>
+    rw [List.range_succ, List.map_append, List.flatten_append, List.length_append,
+      ih (fun i hi => hf i (by omega))]
+    simp [hf k (by omega)]; omega
+
+/-- Sign's chain elements are `32 · chains` bytes. -/
+theorem sign_length (H : List UInt8 → List UInt8) (hH : ∀ x, (H x).length = 32) (E : Encoding)
+    (p : List UInt8) (leaf : Nat) (starts : List (List UInt8))
+    (hstarts : starts.length = E.chains ∧ ∀ s ∈ starts, s.length = 32) (salt m σ : List UInt8)
+    (h : sign H E p leaf starts salt m = some σ) : σ.length = 32 * E.chains := by
+  unfold sign at h
+  cases hx : E.encode H p leaf salt m with
+  | none => simp [hx] at h
+  | some x =>
+    simp only [hx, Option.map_some, Option.some.injEq] at h
+    rw [← h]
+    refine flatten_len32 _ _ (fun i hi => walk_length H hH _ _ _ _ _ _ ?_)
+    have hl : i < starts.length := by rw [hstarts.1]; exact hi
+    rw [List.getD_eq_getElem _ _ hl]
+    exact hstarts.2 _ (List.getElem_mem _)
+
 /-- The chain end the verifier computes for chain `j`. -/
 def endOf (H : List UInt8 → List UInt8) (p : List UInt8) (leaf top : Nat) (x : List Nat)
     (elements : List UInt8) (j : Nat) : List UInt8 :=
@@ -349,26 +364,26 @@ theorem flatten_ends_length (H : List UInt8 → List UInt8) (hH : ∀ x, (H x).l
     rw [List.range_succ, List.map_append, List.flatten_append, List.length_append, ih (by omega)]
     simp [endOf_length H hH p leaf top x elements k (by omega)]; omega
 
-theorem leaf_loop_spec {S Self Cw Sig Err : Type} {h : hash.Hash S} {H : List UInt8 → List UInt8}
-    (hH : Models h H) (inst : encoding.Encoding Self Cw Sig Err) (top : U8)
+theorem leaf_loop_spec {S Self Cw : Type} {h : hash.Hash S} {H : List UInt8 → List UInt8}
+    (hH : Models h H) (inst : encoding.Encoding Self Cw) (top : U8)
     (htop : inst.TOP = ok top) (p : List UInt8) (leaf : Nat) (hh : (chainHead p leaf).length = 23)
-    (x : Slice U8) (n : Usize) (hn : n.val ≤ 256) (hx : x.val.length = n.val)
+    (x : Slice U8) (n : Usize) (hn : n.val ≤ 67) (hx : x.val.length = n.val)
     (orig : Slice U8) (horig : orig.val.length = 32 * n.val)
-    (c : primitives.Chain S) (hc : (bytes c.1.val).take 23 = chainHead p leaf) :
-    primitives.leaf_loop h inst { start := 0#usize, «end» := n } orig c x
-      ⦃ e' => bytes e'.val =
+    (c : primitives.Chain S) (hc : (bytes c.1.val).take 23 = chainHead p leaf)
+    (ends : Array U8 2144#usize) :
+    primitives.leaf_loop h inst { start := 0#usize, «end» := n } orig x c ends
+      ⦃ e' => (bytes e'.val).take (32 * n.val) =
         ((List.range n.val).map (endOf H p leaf top.val (x.val.map (·.val)) (bytes orig.val))).flatten ⦄ := by
   unfold primitives.leaf_loop
   have W := walk_spec hH p leaf hh
   have T : inst.TOP ⦃ t => t = top ⦄ := by rw [htop]; exact (WP.spec_ok _).2 rfl
   have hF := flatten_ends_length H hH.length p leaf top.val (x.val.map (·.val)) (bytes orig.val)
   apply loop.spec_decr_nat (measure := fun (it, _, _) => n.val - it.start.val)
-    (inv := fun (it, e, ch) => it.end = n ∧ it.start.val ≤ n.val ∧
-      (bytes ch.1.val).take 23 = chainHead p leaf ∧ e.val.length = 32 * n.val ∧
-      bytes e.val = ((List.range it.start.val).map
-        (endOf H p leaf top.val (x.val.map (·.val)) (bytes orig.val))).flatten ++
-        (bytes orig.val).drop (32 * it.start.val))
-  · rintro ⟨it, e, ch⟩ ⟨hend, hle, hch, hel, he⟩
+    (inv := fun (it, ch, e) => it.end = n ∧ it.start.val ≤ n.val ∧
+      (bytes ch.1.val).take 23 = chainHead p leaf ∧
+      (bytes e.val).take (32 * it.start.val) = ((List.range it.start.val).map
+        (endOf H p leaf top.val (x.val.map (·.val)) (bytes orig.val))).flatten)
+  · rintro ⟨it, ch, e⟩ ⟨hend, hle, hch, he⟩
     unfold primitives.leaf_loop.body
     simp only [element_len_eq]
     step as ⟨o, iter1, o_post, o_post1⟩
@@ -376,22 +391,13 @@ theorem leaf_loop_spec {S Self Cw Sig Err : Type} {h : hash.Hash S} {H : List UI
     · obtain ⟨rfl, hst⟩ := o_post
       have hi : it.start.val < n.val := by rw [hend] at hlt; exact hlt
       step*
-      · simp only [s_post1, Slice.length, hel, i1_post]; scalar_tac
-      have hFl := hF it.start.val (by simp [horig]; omega)
-      have hsl : s.val.length = 32 * n.val - 32 * it.start.val := by
-        simp [s_post, hel, i1_post]; omega
-      have hde : (bytes e.val).drop (32 * it.start.val) = (bytes orig.val).drop (32 * it.start.val) := by
-        rw [he, List.drop_append_of_le_length (by omega)]; simp [hFl]
-      have hte : (bytes e.val).take (32 * it.start.val) = ((List.range it.start.val).map
-          (endOf H p leaf top.val (x.val.map (·.val)) (bytes orig.val))).flatten := by
-        rw [he, List.take_append_of_le_length (by omega)]; simp [hFl]
-      have hs : bytes s.val = (bytes orig.val).drop (32 * it.start.val) := by
-        rw [s_post, bytes_drop, i1_post, Nat.mul_comm, hde]
+      · simp only [s_post1, Slice.length, horig, i1_post]; scalar_tac
+      · simp only [s1_post1, i1_post]; scalar_tac
       have hav : a.val = element.val := by
         subst r_post; simp only [core.result.Result.Ok.injEq] at *; subst_vars; assumption
       have ha : bytes a.val = Spec.Winternitz.element (bytes orig.val) it.start.val := by
-        rw [hav, element_post, List.slice, Nat.sub_zero, List.drop_zero, bytes_take, hs]
-        simp [Spec.Winternitz.element, elementLen]
+        rw [hav, element_post, s_post, i1_post]
+        simp [List.slice, Spec.Winternitz.element, elementLen, bytes_take, bytes_drop, Nat.mul_comm]
       have hi2 : i2.val = it.start.val := by
         rw [i2_post]; simp [UScalar.cast_val_eq]; scalar_tac
       have hi3 : i3.val = (x.val.map (·.val)).getD it.start.val 0 := by
@@ -400,33 +406,37 @@ theorem leaf_loop_spec {S Self Cw Sig Err : Type} {h : hash.Hash S} {H : List UI
           endOf H p leaf top.val (x.val.map (·.val)) (bytes orig.val) it.start.val := by
         rw [end_post, hi2, hi3, ha, i4_post]; rfl
       have hendl : «end».val.length = 32 := by simp
-      have hnew : (index_mut_back (index_mut_back1 element1)).val =
-          e.val.take i1.val ++ («end».val ++ s.val.drop 32) := by
-        rw [s_post2, element_post2, element1_post, s1_post, setSlice_eq _ _ _ (by simp; omega),
-          setSlice_eq _ _ _ (by simp [hendl, hsl]; omega)]
-        simp [hendl, hsl, hel, i1_post]
+      have hi1 : i1.val + 32 ≤ 2144 := by rw [i1_post]; omega
+      have hnew : (index_mut_back (index_mut_back1 s4)).val =
+          e.val.take i1.val ++ «end».val ++ e.val.drop (i1.val + 32) := by
+        rw [s1_post2, s2_post2, s4_post, s3_post, s1_post, Array.val_to_slice,
+          setSlice_eq _ _ _ (by simp; omega), setSlice_eq _ _ _ (by simp [hendl]; omega)]
+        simp [hendl, List.drop_drop]
         omega
-      refine ⟨by rw [o_post1, hend], by omega, end_post1, ?_, ?_, by omega⟩
-      · rw [hnew]; simp [hendl, hsl, hel, i1_post]; omega
-      · rw [hnew, bytes_append, bytes_append, bytes_take, bytes_drop, hs, i1_post, Nat.mul_comm, hte,
-          hend', hst, List.range_succ, List.map_append, List.flatten_append]
-        simp [List.drop_drop, Nat.mul_add, Nat.add_comm]
+      refine ⟨by rw [o_post1, hend], by omega, end_post1, ?_, by omega⟩
+      have hFl := hF it.start.val (by simp [horig]; omega)
+      rw [hnew, hst, bytes_append, bytes_append, bytes_take, i1_post, Nat.mul_comm it.start.val 32,
+        he, List.range_succ, List.map_append, List.flatten_append]
+      have hEl := endOf_length H hH.length p leaf top.val (x.val.map (·.val)) (bytes orig.val)
+        it.start.val (by simp [horig]; omega)
+      simp [List.take_append, hFl, hEl, Nat.mul_add, hend']
     · obtain ⟨rfl, hst⟩ := o_post
       have hn' : it.start.val = n.val := by rw [hend] at hlt; omega
       step*
-      rw [he, hn', List.drop_of_length_le (by simp [horig])]
-      simp
-  · refine ⟨rfl, by simp, hc, horig, by simp⟩
+  · refine ⟨rfl, by simp, hc, by simp⟩
 
 /-! ## The leaf -/
 
-theorem leaf_spec {S Self Cw Sig Err : Type} {h : hash.Hash S} {H : List UInt8 → List UInt8}
-    (hH : Models h H) {inst : encoding.Encoding Self Cw Sig Err} {E : Encoding}
-    (hE : EncodingModels inst E) (hchains : E.chains ≤ 256) (p : Array U8 18#usize) (leaf : U32)
+@[step] theorem max_elements_len_spec : primitives.MAX_ELEMENTS_LEN ⦃ i => i.val = 2144 ⦄ := by
+  unfold primitives.MAX_ELEMENTS_LEN; simp only [element_len_eq]; step*
+
+theorem leaf_spec {S Self Cw : Type} {h : hash.Hash S} {H : List UInt8 → List UInt8}
+    (hH : Models h H) {inst : encoding.Encoding Self Cw} {E : Encoding}
+    (hE : EncodingModels inst E) (hchains : E.chains ≤ 67) (p : Array U8 18#usize) (leaf : U32)
     (salt elements : Slice U8) (m : Array U8 32#usize) (hsalt : salt.val.length = E.saltLen)
     (helements : elements.val.length = 32 * E.chains) :
     primitives.leaf h inst p leaf salt elements m
-      ⦃ r => r.1.map (fun a => bytes a.val) =
+      ⦃ r => r.map (fun a => bytes a.val) =
         Spec.Winternitz.leaf H E (bytes p.val) leaf.val (bytes salt.val) (bytes elements.val)
           (bytes m.val) ⦄ := by
   obtain ⟨c, hc, hcv⟩ := hE.chains
@@ -461,12 +471,16 @@ theorem leaf_spec {S Self Cw Sig Err : Type} {h : hash.Hash S} {H : List UInt8 �
     have LH := leaf_hash_spec hH p leaf
     simp only [core.option.Option.Insts.CoreOpsTry_traitTry.branch]
     step*
-    subst o_post i_post
+    subst o_post
     step*
-    subst x_post
+    subst x_post i_post
     step*
-    rw [Option.map_some, a_post, elements1_post, Spec.Winternitz.leaf, hxe, Option.map_some]
-    simp only [leafHash, hcv, htv]
+    have hs : bytes s.val = ((List.range E.chains).map
+        (endOf H (bytes p.val) leaf.val t.val (x.val.map (·.val)) (bytes elements.val))).flatten := by
+      rw [s_post, i2_post, Array.val_to_slice, List.slice, Nat.sub_zero, List.drop_zero, bytes_take,
+        helv, ← hcv, ends1_post]
+    rw [Option.map_some, a_post, hs, Spec.Winternitz.leaf, hxe, Option.map_some]
+    simp only [leafHash, htv]
     rfl
 
 /-! ## The verifier -/
@@ -570,18 +584,18 @@ theorem leaf_sign (H : List UInt8 → List UInt8) (hH : ∀ x, (H x).length = 32
     rw [show x.getD i 0 + (E.top - x.getD i 0) = E.top by omega, Nat.zero_add] at this
     exact this.symm
 
-/-! ## Claim 2 under `E.chains ≤ 256`
+/-! ## Claim 2 under `E.chains ≤ 67`
 
-The Rust's `const { assert!(E::CHAINS <= 256) }`, which `EncodingModels.chainsLe`
-discharges: with more chains `primitives.leaf` panics. -/
+The Rust's `const { assert!(E::CHAINS <= 256 && E::ELEMENTS_LEN <= MAX_ELEMENTS_LEN) }`,
+which `EncodingModels.chainsLe` discharges: with more chains `primitives.leaf` panics. -/
 
-theorem leaf_correct_of_chains_le {S Self Cw Sig Err : Type} (h : hash.Hash S)
-    (H : List UInt8 → List UInt8) (hH : Models h H) (inst : encoding.Encoding Self Cw Sig Err)
-    (E : Encoding) (hE : EncodingModels inst E) (hchains : E.chains ≤ 256) (p : Array U8 18#usize)
+theorem leaf_correct_of_chains_le {S Self Cw : Type} (h : hash.Hash S)
+    (H : List UInt8 → List UInt8) (hH : Models h H) (inst : encoding.Encoding Self Cw)
+    (E : Encoding) (hE : EncodingModels inst E) (hchains : E.chains ≤ 67) (p : Array U8 18#usize)
     (leaf : U32) (salt elements : Slice U8) (m : Array U8 32#usize)
     (hsalt : salt.val.length = E.saltLen) (helements : elements.val.length = 32 * E.chains) :
     ∃ r, primitives.leaf h inst p leaf salt elements m = Result.ok r ∧
-      r.1.map octets =
+      r.map octets =
         Spec.Winternitz.leaf H E (octets p) leaf.val (bytes salt.val) (bytes elements.val)
           (octets m) :=
   spec_ok_exists (leaf_spec hH hE hchains p leaf salt elements m hsalt helements)

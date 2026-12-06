@@ -9,9 +9,10 @@ Lean 4 proofs for the `solana-winternitz` verifier. The claims are the theorems 
 The verifier is generic over a `Hash` and an `Encoding`, and so are the claims: for every
 hash implementation that computes some function `H` (`Spec.Bridge.Models`) and every
 encoding implementation that is some spec encoding `E` (`Spec.Bridge.EncodingModels`),
-`verify` never panics and accepts exactly what DKKW25's Ver accepts (claim 1), and so on
-for `primitives::leaf` and `node` (claims 2–3) and completeness (claim 5). Claim 4 says the
-crate's `TargetSum<T>` (every `T` that compiles), `Checksum<4>` and `Checksum<8>` are their
+`verify` never panics, on any byte slice: it returns `InvalidLength` exactly when the slice
+is not the encoding's signature length, and otherwise accepts exactly what DKKW25's Ver
+accepts (claim 1). And so on for `primitives::leaf` and `node` (claims 2–3) and
+completeness from any chain starts (claim 5). Claim 4 says the crate's `TargetSum<T>` (every `T` that compiles), `Checksum<4>` and `Checksum<8>` are their
 spec encodings, and claim 4b states claim 1 for the default `VerifyingKey`; claims 6–7 prove each spec encoding's codewords well formed and
 incomparable (Definition 9); claims 8–9 are domain separation. `Encoding` is sealed, so
 these three are every encoding the verifier can run.
@@ -65,11 +66,10 @@ cd formal && lake exe cache get && lake build
 |---|---|---|
 | `Spec/Winternitz.lean` | 150 | DKKW25 transcription; pinned by the crate's vectors and an independent Python/OpenSSL computation |
 | `Spec/Keccak.lean` | 115 | FIPS 202 transcription for the vectors; pinned by OpenSSL vectors |
-| `Spec/Bridge.lean` | 92 | what "a Rust hash computes `H`" and "a Rust encoding is `E`" mean; the hash inputs of claim 8 |
-| `Claims/SolanaWinternitz.lean` | 170 | the claims |
+| `Spec/Bridge.lean` | 86 | what "a Rust hash computes `H`" and "a Rust encoding is `E`" mean; the hash inputs of claim 8 |
+| `Claims/SolanaWinternitz.lean` | 174 | the claims |
 | `Spec/Extracted/SolanaWinternitz/{Funs,Types}External.lean` | 46, 12 | models of four `core` functions (slice equality, `then_some`, `Option`'s `?`) and the opaque `Keccak256` type |
 | `src/hash.rs`, `src/syscalls.rs` | 53, 90 | outside the claims: they hold for any `Hash`. That `Keccak256` and `Sha256` compute Keccak-256 and SHA-256 (an `unsafe` syscall on chain, RustCrypto on the host) is trusted |
-| `ref_from_bytes` (`src/lib.rs`, the `fixed_bytes!` macro) | 6 | `unsafe` cast from `&[u8; N]` to the `repr(transparent)` wrapper; excluded from extraction, no Miri or Kani harness. The on-chain example program reaches `verify` through it |
 | Aeneas's Lean models of `core` (`copy_from_slice`, `split_at_mut`, `to_le_bytes`, `to_be_bytes`, slice-to-array `try_from`, `Range::next`, indexing) | — | part of the Aeneas library at the pinned commit |
 | Lean compiler and interpreter | — | run the `#guard` vector checks; the kernel checks the pieces and every proof |
 | Charon `9e193f0317dacc822cc864c1798b117c70dcf7df`, Aeneas `d86aa34c75fd036ac139eb6e65da1cacc5492d0f` | — | translate Rust to Lean; the extracted code is run on the crate's vectors |
@@ -89,11 +89,13 @@ cd formal && lake exe cache get && lake build
   chain) is trusted, and only the vectors run Keccak.
 - **One-time use.** The verifier is stateless. Refusing a second signature under one key
   is the caller's duty.
-- **Signing** (`sign` feature: key generation, salt search, key files) and the TypeScript
-  package. Claim 5's `sign` is the Lean transcription of Construction 3's Sign, pinned to
-  the Rust signer by the default-scheme vector; `hazmat` is not extracted.
-- **Byte wrappers.** `from_bytes`, `as_bytes`, `TryFrom` are extracted but have no claim;
-  `ref_from_bytes` is `unsafe` and trusted (above).
+- **Signing** (`sign` feature: key generation and derivation from the seed, salt search,
+  key files) and the TypeScript package. Claim 5 holds for any chain starts, so it covers
+  whatever the seed derives without claiming how. Claim 5's `sign` is the Lean
+  transcription of Construction 3's Sign, pinned to the Rust signer by the default-scheme vector; `hazmat` is not extracted.
+- **Byte wrappers.** `VerifyingKey`'s `From`, `TryFrom` and `as_bytes` are extracted but have
+  no claim; its derived impls (`Clone`, `PartialEq`, `Debug`, `Hash`, ...) are excluded
+  from extraction (`extract.sh`).
 - **The on-chain build.** CI runs the example program end to end on the v3 build only;
   there is no `.so` differential.
 - **No CI step guards the trusted side.** A change to `Spec/`, `Claims/`, `comparator.json`,

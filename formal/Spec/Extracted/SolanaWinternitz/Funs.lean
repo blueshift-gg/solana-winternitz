@@ -30,9 +30,8 @@ namespace solana_winternitz
     Visibility: public -/
 @[global_simps, irreducible, trait_default]
 def encoding.Encoding.ELEMENTS_LEN.default {Self : Type _} {Clause0_Codeword :
-  Type _} {Clause0_Signature : Type _} {Clause0_Clause5_Error : Type _}
-  (EncodingInst : encoding.Encoding Self Clause0_Codeword Clause0_Signature
-  Clause0_Clause5_Error) : Result Std.Usize := do
+  Type _} (EncodingInst : encoding.Encoding Self Clause0_Codeword)
+  : Result Std.Usize := do
   let i ← EncodingInst.CHAINS
   i * primitives.ELEMENT_LEN
 
@@ -41,9 +40,8 @@ def encoding.Encoding.ELEMENTS_LEN.default {Self : Type _} {Clause0_Codeword :
     Visibility: public -/
 @[global_simps, irreducible, trait_default]
 def encoding.Encoding.SIGNATURE_LEN.default {Self : Type _} {Clause0_Codeword :
-  Type _} {Clause0_Signature : Type _} {Clause0_Clause5_Error : Type _}
-  (EncodingInst : encoding.Encoding Self Clause0_Codeword Clause0_Signature
-  Clause0_Clause5_Error) : Result Std.Usize := do
+  Type _} (EncodingInst : encoding.Encoding Self Clause0_Codeword)
+  : Result Std.Usize := do
   let i ← EncodingInst.SALT_LEN
   let i1 ← EncodingInst.ELEMENTS_LEN
   i + i1
@@ -141,125 +139,23 @@ def encoding.TargetSum.Insts.CoreCmpEq (T : Std.U16) : core.cmp.Eq
     encoding.TargetSum.Insts.CoreCmpEq.assert_fields_are_eq
 }
 
-/-- [solana_winternitz::generic::{impl core::convert::AsMut<[u8]> for solana_winternitz::generic::Signature<N>}::as_mut]:
-    Source: 'src/lib.rs', lines 205:8-207:9
+/-- [solana_winternitz::encoding::{impl core::hash::Hash for solana_winternitz::encoding::TargetSum<T>}::hash]:
+    Source: 'src/encoding.rs', lines 60:44-60:48
     Visibility: public -/
-def generic.Signature.Insts.CoreConvertAsMutSliceU8.as_mut
-  {N : Std.Usize} (self : generic.Signature N) :
-  Result ((Slice Std.U8) × (Slice Std.U8 → generic.Signature N))
+def encoding.TargetSum.Insts.CoreHashHash.hash
+  {__H : Type _} {T : Std.U16} (corehashHasherInst : core.hash.Hasher __H)
+  (self : encoding.TargetSum T) (state : __H) :
+  Result __H
   := do
-  let (s, to_slice_mut_back) ← lift (Array.to_slice_mut self)
-  let back := fun s1 => let a := to_slice_mut_back s1
-                        a
-  ok (s, back)
+  ok state
 
-/-- Trait implementation: [solana_winternitz::generic::{impl core::convert::AsMut<[u8]> for solana_winternitz::generic::Signature<N>}]
-    Source: 'src/lib.rs', lines 204:4-208:5 -/
+/-- Trait implementation: [solana_winternitz::encoding::{impl core::hash::Hash for solana_winternitz::encoding::TargetSum<T>}]
+    Source: 'src/encoding.rs', lines 60:44-60:48 -/
 @[reducible]
-def generic.Signature.Insts.CoreConvertAsMutSliceU8 (N : Std.Usize) :
-  core.convert.AsMut (generic.Signature N) (Slice Std.U8) := {
-  as_mut := generic.Signature.Insts.CoreConvertAsMutSliceU8.as_mut
-}
-
-/-- [solana_winternitz::generic::{impl core::convert::AsRef<[u8]> for solana_winternitz::generic::Signature<N>}::as_ref]:
-    Source: 'src/lib.rs', lines 133:12-135:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 202:4-202:50
-    Visibility: public -/
-def generic.Signature.Insts.CoreConvertAsRefSliceU8.as_ref
-  {N : Std.Usize} (self : generic.Signature N) : Result (Slice Std.U8) := do
-  ok (Array.to_slice self)
-
-/-- Trait implementation: [solana_winternitz::generic::{impl core::convert::AsRef<[u8]> for solana_winternitz::generic::Signature<N>}]
-    Source: 'src/lib.rs', lines 132:8-136:9; this code is generated from a macro invocation at: 'src/lib.rs', lines 202:4-202:50 -/
-@[reducible]
-def generic.Signature.Insts.CoreConvertAsRefSliceU8 (N : Std.Usize) :
-  core.convert.AsRef (generic.Signature N) (Slice Std.U8) := {
-  as_ref := generic.Signature.Insts.CoreConvertAsRefSliceU8.as_ref
-}
-
-/-- [solana_winternitz::generic::{solana_winternitz::generic::Signature<N>}::from_bytes]:
-    Source: 'src/lib.rs', lines 106:12-108:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 202:4-202:50
-    Visibility: public -/
-def generic.Signature.from_bytes
-  {N : Std.Usize} (bytes : Array Std.U8 N) : Result (generic.Signature N) := do
-  ok bytes
-
-/-- [solana_winternitz::generic::{impl core::convert::TryFrom<&'_0 [u8], solana_winternitz::Error> for solana_winternitz::generic::Signature<N>}::try_from::{impl core::ops::function::FnOnce<(core::array::TryFromSliceError,), solana_winternitz::Error> for solana_winternitz::generic::{impl core::convert::TryFrom<&'_0 [u8], solana_winternitz::Error> for solana_winternitz::generic::Signature<N>}::try_from::{closure}<'_0, N>}::call_once]:
-    Source: 'src/lib.rs', lines 128:61-128:85; this code is generated from a macro invocation at: 'src/lib.rs', lines 202:4-202:50 -/
-def
-  generic.TryFromSignatureShared0SliceU8Error.try_from.closure.Insts.CoreOpsFunctionFnOnceTupleTryFromSliceErrorError.call_once
-  {N : Std.Usize}
-  (c : generic.TryFromSignatureShared0SliceU8Error.try_from.closure N)
-  (tupled_args : core.array.TryFromSliceError) :
-  Result Error
-  := do
-  ok Error.InvalidLength
-
-/-- Trait implementation: [solana_winternitz::generic::{impl core::convert::TryFrom<&'_0 [u8], solana_winternitz::Error> for solana_winternitz::generic::Signature<N>}::try_from::{impl core::ops::function::FnOnce<(core::array::TryFromSliceError,), solana_winternitz::Error> for solana_winternitz::generic::{impl core::convert::TryFrom<&'_0 [u8], solana_winternitz::Error> for solana_winternitz::generic::Signature<N>}::try_from::{closure}<'_0, N>}]
-    Source: 'src/lib.rs', lines 128:61-128:85; this code is generated from a macro invocation at: 'src/lib.rs', lines 202:4-202:50 -/
-@[reducible]
-def
-  generic.TryFromSignatureShared0SliceU8Error.try_from.closure.Insts.CoreOpsFunctionFnOnceTupleTryFromSliceErrorError
-  (N : Std.Usize) : core.ops.function.FnOnce
-  (generic.TryFromSignatureShared0SliceU8Error.try_from.closure N)
-  core.array.TryFromSliceError Error := {
-  call_once :=
-    generic.TryFromSignatureShared0SliceU8Error.try_from.closure.Insts.CoreOpsFunctionFnOnceTupleTryFromSliceErrorError.call_once
-}
-
-/-- [solana_winternitz::generic::{impl core::convert::TryFrom<&'_0 [u8], solana_winternitz::Error> for solana_winternitz::generic::Signature<N>}::try_from]:
-    Source: 'src/lib.rs', lines 127:12-129:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 202:4-202:50
-    Visibility: public -/
-def generic.Signature.Insts.CoreConvertTryFromShared0SliceU8Error.try_from
-  (N : Std.Usize) (bytes : Slice Std.U8) :
-  Result (core.result.Result (generic.Signature N) Error)
-  := do
-  let r ← core.array.TryFromSharedArraySlice.try_from N bytes
-  let r1 ←
-    core.result.Result.map_err
-      (generic.TryFromSignatureShared0SliceU8Error.try_from.closure.Insts.CoreOpsFunctionFnOnceTupleTryFromSliceErrorError
-      N) r ()
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue val =>
-    let s ← generic.Signature.from_bytes val
-    ok (core.result.Result.Ok s)
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-      (generic.Signature N) (core.convert.FromSame Error) residual
-
-/-- Trait implementation: [solana_winternitz::generic::{impl core::convert::TryFrom<&'_0 [u8], solana_winternitz::Error> for solana_winternitz::generic::Signature<N>}]
-    Source: 'src/lib.rs', lines 124:8-130:9; this code is generated from a macro invocation at: 'src/lib.rs', lines 202:4-202:50 -/
-@[reducible]
-def generic.Signature.Insts.CoreConvertTryFromShared0SliceU8Error (N :
-  Std.Usize) : core.convert.TryFrom (generic.Signature N) (Slice Std.U8) Error
-  := {
-  try_from :=
-    generic.Signature.Insts.CoreConvertTryFromShared0SliceU8Error.try_from N
-}
-
-/-- [solana_winternitz::generic::{impl core::clone::Clone for solana_winternitz::generic::Signature<N>}::clone]:
-    Source: 'src/lib.rs', lines 198:13-198:18
-    Visibility: public -/
-def generic.Signature.Insts.CoreCloneClone.clone
-  {N : Std.Usize} (self : generic.Signature N) :
-  Result (generic.Signature N)
-  := do
-  ok self
-
-/-- Trait implementation: [solana_winternitz::generic::{impl core::clone::Clone for solana_winternitz::generic::Signature<N>}]
-    Source: 'src/lib.rs', lines 198:13-198:18 -/
-@[reducible]
-def generic.Signature.Insts.CoreCloneClone (N : Std.Usize) : core.clone.Clone
-  (generic.Signature N) := {
-  clone := generic.Signature.Insts.CoreCloneClone.clone
-}
-
-/-- Trait implementation: [solana_winternitz::generic::{impl core::marker::Copy for solana_winternitz::generic::Signature<N>}]
-    Source: 'src/lib.rs', lines 198:20-198:24 -/
-@[reducible]
-def generic.Signature.Insts.CoreMarkerCopy (N : Std.Usize) : core.marker.Copy
-  (generic.Signature N) := {
-  cloneInst := generic.Signature.Insts.CoreCloneClone N
+def encoding.TargetSum.Insts.CoreHashHash (T : Std.U16) : core.hash.Hash
+  (encoding.TargetSum T) := {
+  hash := fun {H : Type} (corehashHasherInst : core.hash.Hasher H) =>
+    encoding.TargetSum.Insts.CoreHashHash.hash corehashHasherInst
 }
 
 /-- Trait implementation: [solana_winternitz::encoding::sealed::{impl solana_winternitz::encoding::sealed::Sealed for solana_winternitz::encoding::TargetSum<T>}]
@@ -273,12 +169,12 @@ def encoding.TargetSum.Insts.Solana_winternitzEncodingSealedSealed (T :
     Source: 'src/primitives.rs', lines 24:0-24:38 -/
 @[global_simps, irreducible] def primitives.ROLE_MESSAGE : Std.U8 := 2#u8
 
-/-- [solana_winternitz::encoding::{impl solana_winternitz::encoding::Encoding<[u8; 36usize], solana_winternitz::generic::Signature<1177usize>, solana_winternitz::Error> for solana_winternitz::encoding::TargetSum<T>}::encode]: loop body 0:
+/-- [solana_winternitz::encoding::{impl solana_winternitz::encoding::Encoding<[u8; 36usize]> for solana_winternitz::encoding::TargetSum<T>}::encode]: loop body 0:
     Source: 'src/encoding.rs', lines 86:8-89:9
     Visibility: public -/
 @[rust_loop_body]
 def
-  encoding.TargetSum.Insts.Solana_winternitzEncodingEncodingArrayU836Signature1177Error.encode_loop.body
+  encoding.TargetSum.Insts.Solana_winternitzEncodingEncodingArrayU836.encode_loop.body
   (digest : Array Std.U8 32#usize) (iter : core.ops.range.Range Std.Usize)
   (x : Array Std.U8 36#usize) (sum : Std.U16) :
   Result (ControlFlow ((core.ops.range.Range Std.Usize) × (Array Std.U8
@@ -301,27 +197,26 @@ def
     let sum1 ← sum + i8
     ok (cont (iter1, x1, sum1))
 
-/-- [solana_winternitz::encoding::{impl solana_winternitz::encoding::Encoding<[u8; 36usize], solana_winternitz::generic::Signature<1177usize>, solana_winternitz::Error> for solana_winternitz::encoding::TargetSum<T>}::encode]: loop 0:
+/-- [solana_winternitz::encoding::{impl solana_winternitz::encoding::Encoding<[u8; 36usize]> for solana_winternitz::encoding::TargetSum<T>}::encode]: loop 0:
     Source: 'src/encoding.rs', lines 86:8-89:9
     Visibility: public -/
 @[rust_loop]
 def
-  encoding.TargetSum.Insts.Solana_winternitzEncodingEncodingArrayU836Signature1177Error.encode_loop
+  encoding.TargetSum.Insts.Solana_winternitzEncodingEncodingArrayU836.encode_loop
   (iter : core.ops.range.Range Std.Usize) (digest : Array Std.U8 32#usize)
   (x : Array Std.U8 36#usize) (sum : Std.U16) :
   Result ((Array Std.U8 36#usize) × Std.U16)
   := do
   loop
     (fun (iter1, x1, sum1) =>
-      encoding.TargetSum.Insts.Solana_winternitzEncodingEncodingArrayU836Signature1177Error.encode_loop.body
+      encoding.TargetSum.Insts.Solana_winternitzEncodingEncodingArrayU836.encode_loop.body
       digest iter1 x1 sum1)
     (iter, x, sum)
 
-/-- [solana_winternitz::encoding::{impl solana_winternitz::encoding::Encoding<[u8; 36usize], solana_winternitz::generic::Signature<1177usize>, solana_winternitz::Error> for solana_winternitz::encoding::TargetSum<T>}::encode]:
+/-- [solana_winternitz::encoding::{impl solana_winternitz::encoding::Encoding<[u8; 36usize]> for solana_winternitz::encoding::TargetSum<T>}::encode]:
     Source: 'src/encoding.rs', lines 72:4-91:5
     Visibility: public -/
-def
-  encoding.TargetSum.Insts.Solana_winternitzEncodingEncodingArrayU836Signature1177Error.encode
+def encoding.TargetSum.Insts.Solana_winternitzEncodingEncodingArrayU836.encode
   {H : Type _} (T : Std.U16) (hashHashInst : hash.Hash H)
   (parameter : Array Std.U8 18#usize) (leaf : Std.U32) (salt : Slice Std.U8)
   (message : Array Std.U8 32#usize) :
@@ -354,72 +249,74 @@ def
   let digest ← hashHashInst.hashv s9
   let x := Array.repeat 36#usize 0#u8
   let (x1, sum) ←
-    encoding.TargetSum.Insts.Solana_winternitzEncodingEncodingArrayU836Signature1177Error.encode_loop
+    encoding.TargetSum.Insts.Solana_winternitzEncodingEncodingArrayU836.encode_loop
       { start := 0#usize, «end» := 36#usize } digest x 0#u16
   core.bool.Bool.then_some (sum = T) x1
 
-/-- [solana_winternitz::encoding::{impl solana_winternitz::encoding::Encoding<[u8; 36usize], solana_winternitz::generic::Signature<1177usize>, solana_winternitz::Error> for solana_winternitz::encoding::TargetSum<T>}::SALT_LEN]
+/-- [solana_winternitz::encoding::{impl solana_winternitz::encoding::Encoding<[u8; 36usize]> for solana_winternitz::encoding::TargetSum<T>}::SALT_LEN]
     Source: 'src/encoding.rs', lines 69:4-69:37
     Visibility: public -/
 @[global_simps, irreducible]
 def
-  encoding.TargetSum.Insts.Solana_winternitzEncodingEncodingArrayU836Signature1177Error.SALT_LEN
+  encoding.TargetSum.Insts.Solana_winternitzEncodingEncodingArrayU836.SALT_LEN
   (T : Std.U16) : Std.Usize :=
   encoding.SALT_LEN
 
-/-- [solana_winternitz::encoding::{impl solana_winternitz::encoding::Encoding<[u8; 36usize], solana_winternitz::generic::Signature<1177usize>, solana_winternitz::Error> for solana_winternitz::encoding::TargetSum<T>}::TOP]
+/-- [solana_winternitz::encoding::{impl solana_winternitz::encoding::Encoding<[u8; 36usize]> for solana_winternitz::encoding::TargetSum<T>}::TOP]
     Source: 'src/encoding.rs', lines 68:4-68:23
     Visibility: public -/
 @[global_simps, irreducible]
-def
-  encoding.TargetSum.Insts.Solana_winternitzEncodingEncodingArrayU836Signature1177Error.TOP
-  (T : Std.U16) : Std.U8 :=
+def encoding.TargetSum.Insts.Solana_winternitzEncodingEncodingArrayU836.TOP (T
+  : Std.U16) : Std.U8 :=
   15#u8
 
-/-- [solana_winternitz::encoding::{impl solana_winternitz::encoding::Encoding<[u8; 36usize], solana_winternitz::generic::Signature<1177usize>, solana_winternitz::Error> for solana_winternitz::encoding::TargetSum<T>}::CHAINS]
+/-- [solana_winternitz::encoding::{impl solana_winternitz::encoding::Encoding<[u8; 36usize]> for solana_winternitz::encoding::TargetSum<T>}::CHAINS]
     Source: 'src/encoding.rs', lines 67:4-67:29
     Visibility: public -/
 @[global_simps, irreducible]
-def
-  encoding.TargetSum.Insts.Solana_winternitzEncodingEncodingArrayU836Signature1177Error.CHAINS
+def encoding.TargetSum.Insts.Solana_winternitzEncodingEncodingArrayU836.CHAINS
   (T : Std.U16) : Std.Usize :=
   36#usize
 
-/-- Trait implementation: [solana_winternitz::encoding::{impl solana_winternitz::encoding::Encoding<[u8; 36usize], solana_winternitz::generic::Signature<1177usize>, solana_winternitz::Error> for solana_winternitz::encoding::TargetSum<T>}]
+/-- [solana_winternitz::encoding::{impl solana_winternitz::encoding::Encoding<[u8; 36usize]> for solana_winternitz::encoding::TargetSum<T>}::DOMAIN]
+    Source: 'src/encoding.rs', lines 66:4-66:72
+    Visibility: public -/
+@[global_simps, irreducible]
+def encoding.TargetSum.Insts.Solana_winternitzEncodingEncodingArrayU836.DOMAIN
+  (T : Std.U16) : Result (Array Std.U8 3#usize) := do
+  let a ← lift (core.num.U16.to_le_bytes T)
+  let i ← Array.index_usize a 0#usize
+  let a1 ← lift (core.num.U16.to_le_bytes T)
+  let i1 ← Array.index_usize a1 1#usize
+  ok (Array.make 3#usize [ 0#u8, i, i1 ])
+
+/-- Trait implementation: [solana_winternitz::encoding::{impl solana_winternitz::encoding::Encoding<[u8; 36usize]> for solana_winternitz::encoding::TargetSum<T>}]
     Source: 'src/encoding.rs', lines 63:0-92:1 -/
 @[reducible]
-impl_def
-  encoding.TargetSum.Insts.Solana_winternitzEncodingEncodingArrayU836Signature1177Error
-  (T : Std.U16) : encoding.Encoding (encoding.TargetSum T) (Array Std.U8
-  36#usize) (generic.Signature 1177#usize) Error := {
+impl_def encoding.TargetSum.Insts.Solana_winternitzEncodingEncodingArrayU836 (T
+  : Std.U16) : encoding.Encoding (encoding.TargetSum T) (Array Std.U8 36#usize)
+  := {
+  DOMAIN :=
+    encoding.TargetSum.Insts.Solana_winternitzEncodingEncodingArrayU836.DOMAIN
+    T
   CHAINS := ok
-    (encoding.TargetSum.Insts.Solana_winternitzEncodingEncodingArrayU836Signature1177Error.CHAINS
+    (encoding.TargetSum.Insts.Solana_winternitzEncodingEncodingArrayU836.CHAINS
     T)
   TOP := ok
-    (encoding.TargetSum.Insts.Solana_winternitzEncodingEncodingArrayU836Signature1177Error.TOP
-    T)
+    (encoding.TargetSum.Insts.Solana_winternitzEncodingEncodingArrayU836.TOP T)
   SALT_LEN := ok
-    (encoding.TargetSum.Insts.Solana_winternitzEncodingEncodingArrayU836Signature1177Error.SALT_LEN
+    (encoding.TargetSum.Insts.Solana_winternitzEncodingEncodingArrayU836.SALT_LEN
     T)
   ELEMENTS_LEN := encoding.Encoding.ELEMENTS_LEN.default
-    (encoding.TargetSum.Insts.Solana_winternitzEncodingEncodingArrayU836Signature1177Error
-    T)
+    (encoding.TargetSum.Insts.Solana_winternitzEncodingEncodingArrayU836 T)
   SIGNATURE_LEN := encoding.Encoding.SIGNATURE_LEN.default
-    (encoding.TargetSum.Insts.Solana_winternitzEncodingEncodingArrayU836Signature1177Error
-    T)
+    (encoding.TargetSum.Insts.Solana_winternitzEncodingEncodingArrayU836 T)
   sealedSealedInst :=
     encoding.TargetSum.Insts.Solana_winternitzEncodingSealedSealed T
   coreconvertAsRefSelf_CodewordSliceU8Inst := Array.Insts.CoreConvertAsRefSlice
     Std.U8 36#usize
-  coremarkerCopyInst := generic.Signature.Insts.CoreMarkerCopy 1177#usize
-  coreconvertAsRefSelf_SignatureSliceU8Inst :=
-    generic.Signature.Insts.CoreConvertAsRefSliceU8 1177#usize
-  coreconvertAsMutSelf_SignatureSliceU8Inst :=
-    generic.Signature.Insts.CoreConvertAsMutSliceU8 1177#usize
-  coreconvertTryFromSelf_SignatureSharedSliceU8Self_Clause5_ErrorInst :=
-    generic.Signature.Insts.CoreConvertTryFromShared0SliceU8Error 1177#usize
   encode := fun {H : Type} (hashHashInst : hash.Hash H) =>
-    encoding.TargetSum.Insts.Solana_winternitzEncodingEncodingArrayU836Signature1177Error.encode
+    encoding.TargetSum.Insts.Solana_winternitzEncodingEncodingArrayU836.encode
     T hashHashInst
 }
 
@@ -506,6 +403,25 @@ def encoding.Checksum.Insts.CoreCmpEq (W : Std.U8) : core.cmp.Eq
     encoding.Checksum.Insts.CoreCmpEq.assert_fields_are_eq
 }
 
+/-- [solana_winternitz::encoding::{impl core::hash::Hash for solana_winternitz::encoding::Checksum<W>}::hash]:
+    Source: 'src/encoding.rs', lines 103:44-103:48
+    Visibility: public -/
+def encoding.Checksum.Insts.CoreHashHash.hash
+  {__H : Type _} {W : Std.U8} (corehashHasherInst : core.hash.Hasher __H)
+  (self : encoding.Checksum W) (state : __H) :
+  Result __H
+  := do
+  ok state
+
+/-- Trait implementation: [solana_winternitz::encoding::{impl core::hash::Hash for solana_winternitz::encoding::Checksum<W>}]
+    Source: 'src/encoding.rs', lines 103:44-103:48 -/
+@[reducible]
+def encoding.Checksum.Insts.CoreHashHash (W : Std.U8) : core.hash.Hash
+  (encoding.Checksum W) := {
+  hash := fun {H : Type} (corehashHasherInst : core.hash.Hasher H) =>
+    encoding.Checksum.Insts.CoreHashHash.hash corehashHasherInst
+}
+
 /-- Trait implementation: [solana_winternitz::encoding::sealed::{impl solana_winternitz::encoding::sealed::Sealed for solana_winternitz::encoding::Checksum<4u8>}]
     Source: 'src/encoding.rs', lines 163:4-163:41 -/
 @[reducible]
@@ -513,12 +429,12 @@ def encoding.Checksum4.Insts.Solana_winternitzEncodingSealedSealed :
   encoding.sealed.Sealed (encoding.Checksum 4#u8) := {
 }
 
-/-- [solana_winternitz::encoding::{impl solana_winternitz::encoding::Encoding<[u8; 67usize], solana_winternitz::generic::Signature<2144usize>, solana_winternitz::Error> for solana_winternitz::encoding::Checksum<4u8>}::encode]: loop body 0:
+/-- [solana_winternitz::encoding::{impl solana_winternitz::encoding::Encoding<[u8; 67usize]> for solana_winternitz::encoding::Checksum<4u8>}::encode]: loop body 0:
     Source: 'src/encoding.rs', lines 123:8-126:9
     Visibility: public -/
 @[rust_loop_body]
 def
-  encoding.Checksum4.Insts.Solana_winternitzEncodingEncodingArrayU867Signature2144Error.encode_loop0.body
+  encoding.Checksum4.Insts.Solana_winternitzEncodingEncodingArrayU867.encode_loop0.body
   (message : Array Std.U8 32#usize) (iter : core.ops.range.Range Std.Usize)
   (x : Array Std.U8 67#usize) (checksum : Std.U16) :
   Result (ControlFlow ((core.ops.range.Range Std.Usize) × (Array Std.U8
@@ -542,28 +458,28 @@ def
     let checksum1 ← checksum + i9
     ok (cont (iter1, x1, checksum1))
 
-/-- [solana_winternitz::encoding::{impl solana_winternitz::encoding::Encoding<[u8; 67usize], solana_winternitz::generic::Signature<2144usize>, solana_winternitz::Error> for solana_winternitz::encoding::Checksum<4u8>}::encode]: loop 0:
+/-- [solana_winternitz::encoding::{impl solana_winternitz::encoding::Encoding<[u8; 67usize]> for solana_winternitz::encoding::Checksum<4u8>}::encode]: loop 0:
     Source: 'src/encoding.rs', lines 123:8-126:9
     Visibility: public -/
 @[rust_loop]
 def
-  encoding.Checksum4.Insts.Solana_winternitzEncodingEncodingArrayU867Signature2144Error.encode_loop0
+  encoding.Checksum4.Insts.Solana_winternitzEncodingEncodingArrayU867.encode_loop0
   (iter : core.ops.range.Range Std.Usize) (message : Array Std.U8 32#usize)
   (x : Array Std.U8 67#usize) (checksum : Std.U16) :
   Result ((Array Std.U8 67#usize) × Std.U16)
   := do
   loop
     (fun (iter1, x1, checksum1) =>
-      encoding.Checksum4.Insts.Solana_winternitzEncodingEncodingArrayU867Signature2144Error.encode_loop0.body
+      encoding.Checksum4.Insts.Solana_winternitzEncodingEncodingArrayU867.encode_loop0.body
       message iter1 x1 checksum1)
     (iter, x, checksum)
 
-/-- [solana_winternitz::encoding::{impl solana_winternitz::encoding::Encoding<[u8; 67usize], solana_winternitz::generic::Signature<2144usize>, solana_winternitz::Error> for solana_winternitz::encoding::Checksum<4u8>}::encode]: loop body 1:
+/-- [solana_winternitz::encoding::{impl solana_winternitz::encoding::Encoding<[u8; 67usize]> for solana_winternitz::encoding::Checksum<4u8>}::encode]: loop body 1:
     Source: 'src/encoding.rs', lines 127:8-129:9
     Visibility: public -/
 @[rust_loop_body]
 def
-  encoding.Checksum4.Insts.Solana_winternitzEncodingEncodingArrayU867Signature2144Error.encode_loop1.body
+  encoding.Checksum4.Insts.Solana_winternitzEncodingEncodingArrayU867.encode_loop1.body
   (checksum : Std.U16) (iter : core.ops.range.Range Std.Usize)
   (x : Array Std.U8 67#usize) :
   Result (ControlFlow ((core.ops.range.Range Std.Usize) × (Array Std.U8
@@ -582,97 +498,95 @@ def
     let a ← Array.update x i4 i5
     ok (cont (iter1, a))
 
-/-- [solana_winternitz::encoding::{impl solana_winternitz::encoding::Encoding<[u8; 67usize], solana_winternitz::generic::Signature<2144usize>, solana_winternitz::Error> for solana_winternitz::encoding::Checksum<4u8>}::encode]: loop 1:
+/-- [solana_winternitz::encoding::{impl solana_winternitz::encoding::Encoding<[u8; 67usize]> for solana_winternitz::encoding::Checksum<4u8>}::encode]: loop 1:
     Source: 'src/encoding.rs', lines 127:8-129:9
     Visibility: public -/
 @[rust_loop]
 def
-  encoding.Checksum4.Insts.Solana_winternitzEncodingEncodingArrayU867Signature2144Error.encode_loop1
+  encoding.Checksum4.Insts.Solana_winternitzEncodingEncodingArrayU867.encode_loop1
   (iter : core.ops.range.Range Std.Usize) (x : Array Std.U8 67#usize)
   (checksum : Std.U16) :
   Result (Array Std.U8 67#usize)
   := do
   loop
     (fun (iter1, x1) =>
-      encoding.Checksum4.Insts.Solana_winternitzEncodingEncodingArrayU867Signature2144Error.encode_loop1.body
+      encoding.Checksum4.Insts.Solana_winternitzEncodingEncodingArrayU867.encode_loop1.body
       checksum iter1 x1)
     (iter, x)
 
-/-- [solana_winternitz::encoding::{impl solana_winternitz::encoding::Encoding<[u8; 67usize], solana_winternitz::generic::Signature<2144usize>, solana_winternitz::Error> for solana_winternitz::encoding::Checksum<4u8>}::encode]:
+/-- [solana_winternitz::encoding::{impl solana_winternitz::encoding::Encoding<[u8; 67usize]> for solana_winternitz::encoding::Checksum<4u8>}::encode]:
     Source: 'src/encoding.rs', lines 115:4-131:5
     Visibility: public -/
-def
-  encoding.Checksum4.Insts.Solana_winternitzEncodingEncodingArrayU867Signature2144Error.encode
+def encoding.Checksum4.Insts.Solana_winternitzEncodingEncodingArrayU867.encode
   {H : Type _} (hashHashInst : hash.Hash H) (a : Array Std.U8 18#usize)
   (i : Std.U32) (s : Slice Std.U8) (message : Array Std.U8 32#usize) :
   Result (Option (Array Std.U8 67#usize))
   := do
   let x := Array.repeat 67#usize 0#u8
   let (x1, checksum) ←
-    encoding.Checksum4.Insts.Solana_winternitzEncodingEncodingArrayU867Signature2144Error.encode_loop0
+    encoding.Checksum4.Insts.Solana_winternitzEncodingEncodingArrayU867.encode_loop0
       { start := 0#usize, «end» := 64#usize } message x 0#u16
   let x2 ←
-    encoding.Checksum4.Insts.Solana_winternitzEncodingEncodingArrayU867Signature2144Error.encode_loop1
+    encoding.Checksum4.Insts.Solana_winternitzEncodingEncodingArrayU867.encode_loop1
       { start := 0#usize, «end» := 3#usize } x1 checksum
   ok (some x2)
 
-/-- [solana_winternitz::encoding::{impl solana_winternitz::encoding::Encoding<[u8; 67usize], solana_winternitz::generic::Signature<2144usize>, solana_winternitz::Error> for solana_winternitz::encoding::Checksum<4u8>}::SALT_LEN]
+/-- [solana_winternitz::encoding::{impl solana_winternitz::encoding::Encoding<[u8; 67usize]> for solana_winternitz::encoding::Checksum<4u8>}::SALT_LEN]
     Source: 'src/encoding.rs', lines 112:4-112:30
     Visibility: public -/
 @[global_simps, irreducible]
 def
-  encoding.Checksum4.Insts.Solana_winternitzEncodingEncodingArrayU867Signature2144Error.SALT_LEN
+  encoding.Checksum4.Insts.Solana_winternitzEncodingEncodingArrayU867.SALT_LEN
   : Std.Usize :=
   0#usize
 
-/-- [solana_winternitz::encoding::{impl solana_winternitz::encoding::Encoding<[u8; 67usize], solana_winternitz::generic::Signature<2144usize>, solana_winternitz::Error> for solana_winternitz::encoding::Checksum<4u8>}::TOP]
+/-- [solana_winternitz::encoding::{impl solana_winternitz::encoding::Encoding<[u8; 67usize]> for solana_winternitz::encoding::Checksum<4u8>}::TOP]
     Source: 'src/encoding.rs', lines 111:4-111:23
     Visibility: public -/
 @[global_simps, irreducible]
-def
-  encoding.Checksum4.Insts.Solana_winternitzEncodingEncodingArrayU867Signature2144Error.TOP
+def encoding.Checksum4.Insts.Solana_winternitzEncodingEncodingArrayU867.TOP
   : Std.U8 :=
   15#u8
 
-/-- [solana_winternitz::encoding::{impl solana_winternitz::encoding::Encoding<[u8; 67usize], solana_winternitz::generic::Signature<2144usize>, solana_winternitz::Error> for solana_winternitz::encoding::Checksum<4u8>}::CHAINS]
+/-- [solana_winternitz::encoding::{impl solana_winternitz::encoding::Encoding<[u8; 67usize]> for solana_winternitz::encoding::Checksum<4u8>}::CHAINS]
     Source: 'src/encoding.rs', lines 110:4-110:29
     Visibility: public -/
 @[global_simps, irreducible]
-def
-  encoding.Checksum4.Insts.Solana_winternitzEncodingEncodingArrayU867Signature2144Error.CHAINS
+def encoding.Checksum4.Insts.Solana_winternitzEncodingEncodingArrayU867.CHAINS
   : Std.Usize :=
   67#usize
 
-/-- Trait implementation: [solana_winternitz::encoding::{impl solana_winternitz::encoding::Encoding<[u8; 67usize], solana_winternitz::generic::Signature<2144usize>, solana_winternitz::Error> for solana_winternitz::encoding::Checksum<4u8>}]
+/-- [solana_winternitz::encoding::{impl solana_winternitz::encoding::Encoding<[u8; 67usize]> for solana_winternitz::encoding::Checksum<4u8>}::DOMAIN]
+    Source: 'src/encoding.rs', lines 109:4-109:38
+    Visibility: public -/
+@[global_simps, irreducible]
+def encoding.Checksum4.Insts.Solana_winternitzEncodingEncodingArrayU867.DOMAIN
+  : Array Std.U8 3#usize :=
+  Array.make 3#usize [ 1#u8, 4#u8, 0#u8 ]
+
+/-- Trait implementation: [solana_winternitz::encoding::{impl solana_winternitz::encoding::Encoding<[u8; 67usize]> for solana_winternitz::encoding::Checksum<4u8>}]
     Source: 'src/encoding.rs', lines 106:0-132:1 -/
 @[reducible]
-impl_def
-  encoding.Checksum4.Insts.Solana_winternitzEncodingEncodingArrayU867Signature2144Error
-  : encoding.Encoding (encoding.Checksum 4#u8) (Array Std.U8 67#usize)
-  (generic.Signature 2144#usize) Error := {
+impl_def encoding.Checksum4.Insts.Solana_winternitzEncodingEncodingArrayU867 :
+  encoding.Encoding (encoding.Checksum 4#u8) (Array Std.U8 67#usize) := {
+  DOMAIN := ok
+    encoding.Checksum4.Insts.Solana_winternitzEncodingEncodingArrayU867.DOMAIN
   CHAINS := ok
-    encoding.Checksum4.Insts.Solana_winternitzEncodingEncodingArrayU867Signature2144Error.CHAINS
+    encoding.Checksum4.Insts.Solana_winternitzEncodingEncodingArrayU867.CHAINS
   TOP := ok
-    encoding.Checksum4.Insts.Solana_winternitzEncodingEncodingArrayU867Signature2144Error.TOP
+    encoding.Checksum4.Insts.Solana_winternitzEncodingEncodingArrayU867.TOP
   SALT_LEN := ok
-    encoding.Checksum4.Insts.Solana_winternitzEncodingEncodingArrayU867Signature2144Error.SALT_LEN
+    encoding.Checksum4.Insts.Solana_winternitzEncodingEncodingArrayU867.SALT_LEN
   ELEMENTS_LEN := encoding.Encoding.ELEMENTS_LEN.default
-    encoding.Checksum4.Insts.Solana_winternitzEncodingEncodingArrayU867Signature2144Error
+    encoding.Checksum4.Insts.Solana_winternitzEncodingEncodingArrayU867
   SIGNATURE_LEN := encoding.Encoding.SIGNATURE_LEN.default
-    encoding.Checksum4.Insts.Solana_winternitzEncodingEncodingArrayU867Signature2144Error
+    encoding.Checksum4.Insts.Solana_winternitzEncodingEncodingArrayU867
   sealedSealedInst :=
     encoding.Checksum4.Insts.Solana_winternitzEncodingSealedSealed
   coreconvertAsRefSelf_CodewordSliceU8Inst := Array.Insts.CoreConvertAsRefSlice
     Std.U8 67#usize
-  coremarkerCopyInst := generic.Signature.Insts.CoreMarkerCopy 2144#usize
-  coreconvertAsRefSelf_SignatureSliceU8Inst :=
-    generic.Signature.Insts.CoreConvertAsRefSliceU8 2144#usize
-  coreconvertAsMutSelf_SignatureSliceU8Inst :=
-    generic.Signature.Insts.CoreConvertAsMutSliceU8 2144#usize
-  coreconvertTryFromSelf_SignatureSharedSliceU8Self_Clause5_ErrorInst :=
-    generic.Signature.Insts.CoreConvertTryFromShared0SliceU8Error 2144#usize
   encode := fun {H : Type} (hashHashInst : hash.Hash H) =>
-    encoding.Checksum4.Insts.Solana_winternitzEncodingEncodingArrayU867Signature2144Error.encode
+    encoding.Checksum4.Insts.Solana_winternitzEncodingEncodingArrayU867.encode
     hashHashInst
 }
 
@@ -683,12 +597,12 @@ def encoding.Checksum8.Insts.Solana_winternitzEncodingSealedSealed :
   encoding.sealed.Sealed (encoding.Checksum 8#u8) := {
 }
 
-/-- [solana_winternitz::encoding::{impl solana_winternitz::encoding::Encoding<[u8; 34usize], solana_winternitz::generic::Signature<1088usize>, solana_winternitz::Error> for solana_winternitz::encoding::Checksum<8u8>}::encode]: loop body 0:
+/-- [solana_winternitz::encoding::{impl solana_winternitz::encoding::Encoding<[u8; 34usize]> for solana_winternitz::encoding::Checksum<8u8>}::encode]: loop body 0:
     Source: 'src/encoding.rs', lines 151:8-154:9
     Visibility: public -/
 @[rust_loop_body]
 def
-  encoding.Checksum8.Insts.Solana_winternitzEncodingEncodingArrayU834Signature1088Error.encode_loop.body
+  encoding.Checksum8.Insts.Solana_winternitzEncodingEncodingArrayU834.encode_loop.body
   (message : Array Std.U8 32#usize) (iter : core.ops.range.Range Std.Usize)
   (x : Array Std.U8 34#usize) (checksum : Std.U16) :
   Result (ControlFlow ((core.ops.range.Range Std.Usize) × (Array Std.U8
@@ -707,34 +621,33 @@ def
     let checksum1 ← checksum + i4
     ok (cont (iter1, x1, checksum1))
 
-/-- [solana_winternitz::encoding::{impl solana_winternitz::encoding::Encoding<[u8; 34usize], solana_winternitz::generic::Signature<1088usize>, solana_winternitz::Error> for solana_winternitz::encoding::Checksum<8u8>}::encode]: loop 0:
+/-- [solana_winternitz::encoding::{impl solana_winternitz::encoding::Encoding<[u8; 34usize]> for solana_winternitz::encoding::Checksum<8u8>}::encode]: loop 0:
     Source: 'src/encoding.rs', lines 151:8-154:9
     Visibility: public -/
 @[rust_loop]
 def
-  encoding.Checksum8.Insts.Solana_winternitzEncodingEncodingArrayU834Signature1088Error.encode_loop
+  encoding.Checksum8.Insts.Solana_winternitzEncodingEncodingArrayU834.encode_loop
   (iter : core.ops.range.Range Std.Usize) (message : Array Std.U8 32#usize)
   (x : Array Std.U8 34#usize) (checksum : Std.U16) :
   Result ((Array Std.U8 34#usize) × Std.U16)
   := do
   loop
     (fun (iter1, x1, checksum1) =>
-      encoding.Checksum8.Insts.Solana_winternitzEncodingEncodingArrayU834Signature1088Error.encode_loop.body
+      encoding.Checksum8.Insts.Solana_winternitzEncodingEncodingArrayU834.encode_loop.body
       message iter1 x1 checksum1)
     (iter, x, checksum)
 
-/-- [solana_winternitz::encoding::{impl solana_winternitz::encoding::Encoding<[u8; 34usize], solana_winternitz::generic::Signature<1088usize>, solana_winternitz::Error> for solana_winternitz::encoding::Checksum<8u8>}::encode]:
+/-- [solana_winternitz::encoding::{impl solana_winternitz::encoding::Encoding<[u8; 34usize]> for solana_winternitz::encoding::Checksum<8u8>}::encode]:
     Source: 'src/encoding.rs', lines 143:4-157:5
     Visibility: public -/
-def
-  encoding.Checksum8.Insts.Solana_winternitzEncodingEncodingArrayU834Signature1088Error.encode
+def encoding.Checksum8.Insts.Solana_winternitzEncodingEncodingArrayU834.encode
   {H : Type _} (hashHashInst : hash.Hash H) (a : Array Std.U8 18#usize)
   (i : Std.U32) (s : Slice Std.U8) (message : Array Std.U8 32#usize) :
   Result (Option (Array Std.U8 34#usize))
   := do
   let x := Array.repeat 34#usize 0#u8
   let (x1, checksum) ←
-    encoding.Checksum8.Insts.Solana_winternitzEncodingEncodingArrayU834Signature1088Error.encode_loop
+    encoding.Checksum8.Insts.Solana_winternitzEncodingEncodingArrayU834.encode_loop
       { start := 0#usize, «end» := 32#usize } message x 0#u16
   let (s1, index_mut_back) ←
     core.array.Array.index_mut (core.ops.index.IndexMutSlice
@@ -746,63 +659,62 @@ def
   let x2 := index_mut_back s3
   ok (some x2)
 
-/-- [solana_winternitz::encoding::{impl solana_winternitz::encoding::Encoding<[u8; 34usize], solana_winternitz::generic::Signature<1088usize>, solana_winternitz::Error> for solana_winternitz::encoding::Checksum<8u8>}::SALT_LEN]
+/-- [solana_winternitz::encoding::{impl solana_winternitz::encoding::Encoding<[u8; 34usize]> for solana_winternitz::encoding::Checksum<8u8>}::SALT_LEN]
     Source: 'src/encoding.rs', lines 140:4-140:30
     Visibility: public -/
 @[global_simps, irreducible]
 def
-  encoding.Checksum8.Insts.Solana_winternitzEncodingEncodingArrayU834Signature1088Error.SALT_LEN
+  encoding.Checksum8.Insts.Solana_winternitzEncodingEncodingArrayU834.SALT_LEN
   : Std.Usize :=
   0#usize
 
-/-- [solana_winternitz::encoding::{impl solana_winternitz::encoding::Encoding<[u8; 34usize], solana_winternitz::generic::Signature<1088usize>, solana_winternitz::Error> for solana_winternitz::encoding::Checksum<8u8>}::TOP]
+/-- [solana_winternitz::encoding::{impl solana_winternitz::encoding::Encoding<[u8; 34usize]> for solana_winternitz::encoding::Checksum<8u8>}::TOP]
     Source: 'src/encoding.rs', lines 139:4-139:24
     Visibility: public -/
 @[global_simps, irreducible]
-def
-  encoding.Checksum8.Insts.Solana_winternitzEncodingEncodingArrayU834Signature1088Error.TOP
+def encoding.Checksum8.Insts.Solana_winternitzEncodingEncodingArrayU834.TOP
   : Std.U8 :=
   255#u8
 
-/-- [solana_winternitz::encoding::{impl solana_winternitz::encoding::Encoding<[u8; 34usize], solana_winternitz::generic::Signature<1088usize>, solana_winternitz::Error> for solana_winternitz::encoding::Checksum<8u8>}::CHAINS]
+/-- [solana_winternitz::encoding::{impl solana_winternitz::encoding::Encoding<[u8; 34usize]> for solana_winternitz::encoding::Checksum<8u8>}::CHAINS]
     Source: 'src/encoding.rs', lines 138:4-138:29
     Visibility: public -/
 @[global_simps, irreducible]
-def
-  encoding.Checksum8.Insts.Solana_winternitzEncodingEncodingArrayU834Signature1088Error.CHAINS
+def encoding.Checksum8.Insts.Solana_winternitzEncodingEncodingArrayU834.CHAINS
   : Std.Usize :=
   34#usize
 
-/-- Trait implementation: [solana_winternitz::encoding::{impl solana_winternitz::encoding::Encoding<[u8; 34usize], solana_winternitz::generic::Signature<1088usize>, solana_winternitz::Error> for solana_winternitz::encoding::Checksum<8u8>}]
+/-- [solana_winternitz::encoding::{impl solana_winternitz::encoding::Encoding<[u8; 34usize]> for solana_winternitz::encoding::Checksum<8u8>}::DOMAIN]
+    Source: 'src/encoding.rs', lines 137:4-137:38
+    Visibility: public -/
+@[global_simps, irreducible]
+def encoding.Checksum8.Insts.Solana_winternitzEncodingEncodingArrayU834.DOMAIN
+  : Array Std.U8 3#usize :=
+  Array.make 3#usize [ 1#u8, 8#u8, 0#u8 ]
+
+/-- Trait implementation: [solana_winternitz::encoding::{impl solana_winternitz::encoding::Encoding<[u8; 34usize]> for solana_winternitz::encoding::Checksum<8u8>}]
     Source: 'src/encoding.rs', lines 134:0-158:1 -/
 @[reducible]
-impl_def
-  encoding.Checksum8.Insts.Solana_winternitzEncodingEncodingArrayU834Signature1088Error
-  : encoding.Encoding (encoding.Checksum 8#u8) (Array Std.U8 34#usize)
-  (generic.Signature 1088#usize) Error := {
+impl_def encoding.Checksum8.Insts.Solana_winternitzEncodingEncodingArrayU834 :
+  encoding.Encoding (encoding.Checksum 8#u8) (Array Std.U8 34#usize) := {
+  DOMAIN := ok
+    encoding.Checksum8.Insts.Solana_winternitzEncodingEncodingArrayU834.DOMAIN
   CHAINS := ok
-    encoding.Checksum8.Insts.Solana_winternitzEncodingEncodingArrayU834Signature1088Error.CHAINS
+    encoding.Checksum8.Insts.Solana_winternitzEncodingEncodingArrayU834.CHAINS
   TOP := ok
-    encoding.Checksum8.Insts.Solana_winternitzEncodingEncodingArrayU834Signature1088Error.TOP
+    encoding.Checksum8.Insts.Solana_winternitzEncodingEncodingArrayU834.TOP
   SALT_LEN := ok
-    encoding.Checksum8.Insts.Solana_winternitzEncodingEncodingArrayU834Signature1088Error.SALT_LEN
+    encoding.Checksum8.Insts.Solana_winternitzEncodingEncodingArrayU834.SALT_LEN
   ELEMENTS_LEN := encoding.Encoding.ELEMENTS_LEN.default
-    encoding.Checksum8.Insts.Solana_winternitzEncodingEncodingArrayU834Signature1088Error
+    encoding.Checksum8.Insts.Solana_winternitzEncodingEncodingArrayU834
   SIGNATURE_LEN := encoding.Encoding.SIGNATURE_LEN.default
-    encoding.Checksum8.Insts.Solana_winternitzEncodingEncodingArrayU834Signature1088Error
+    encoding.Checksum8.Insts.Solana_winternitzEncodingEncodingArrayU834
   sealedSealedInst :=
     encoding.Checksum8.Insts.Solana_winternitzEncodingSealedSealed
   coreconvertAsRefSelf_CodewordSliceU8Inst := Array.Insts.CoreConvertAsRefSlice
     Std.U8 34#usize
-  coremarkerCopyInst := generic.Signature.Insts.CoreMarkerCopy 1088#usize
-  coreconvertAsRefSelf_SignatureSliceU8Inst :=
-    generic.Signature.Insts.CoreConvertAsRefSliceU8 1088#usize
-  coreconvertAsMutSelf_SignatureSliceU8Inst :=
-    generic.Signature.Insts.CoreConvertAsMutSliceU8 1088#usize
-  coreconvertTryFromSelf_SignatureSharedSliceU8Self_Clause5_ErrorInst :=
-    generic.Signature.Insts.CoreConvertTryFromShared0SliceU8Error 1088#usize
   encode := fun {H : Type} (hashHashInst : hash.Hash H) =>
-    encoding.Checksum8.Insts.Solana_winternitzEncodingEncodingArrayU834Signature1088Error.encode
+    encoding.Checksum8.Insts.Solana_winternitzEncodingEncodingArrayU834.encode
     hashHashInst
 }
 
@@ -828,31 +740,31 @@ def PUBLIC_KEY_LEN : Result Std.Usize := primitives.ELEMENT_LEN + PARAMETER_LEN
 @[global_simps, irreducible]
 def SIGNATURE_LEN : Result Std.Usize :=
   encoding.Encoding.SIGNATURE_LEN.default
-    (encoding.TargetSum.Insts.Solana_winternitzEncodingEncodingArrayU836Signature1177Error
+    (encoding.TargetSum.Insts.Solana_winternitzEncodingEncodingArrayU836
     388#u16)
 
 /-- [solana_winternitz::{impl core::clone::Clone for solana_winternitz::Error}::clone]:
-    Source: 'src/lib.rs', lines 48:9-48:14
+    Source: 'src/lib.rs', lines 45:9-45:14
     Visibility: public -/
 def Error.Insts.CoreCloneClone.clone (self : Error) : Result Error := do
   ok self
 
 /-- Trait implementation: [solana_winternitz::{impl core::clone::Clone for solana_winternitz::Error}]
-    Source: 'src/lib.rs', lines 48:9-48:14 -/
+    Source: 'src/lib.rs', lines 45:9-45:14 -/
 @[reducible]
 def Error.Insts.CoreCloneClone : core.clone.Clone Error := {
   clone := Error.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [solana_winternitz::{impl core::marker::Copy for solana_winternitz::Error}]
-    Source: 'src/lib.rs', lines 48:16-48:20 -/
+    Source: 'src/lib.rs', lines 45:16-45:20 -/
 @[reducible]
 def Error.Insts.CoreMarkerCopy : core.marker.Copy Error := {
   cloneInst := Error.Insts.CoreCloneClone
 }
 
 /-- [solana_winternitz::{impl core::fmt::Debug for solana_winternitz::Error}::fmt]:
-    Source: 'src/lib.rs', lines 48:22-48:27
+    Source: 'src/lib.rs', lines 45:22-45:27
     Visibility: public -/
 def Error.Insts.CoreFmtDebug.fmt
   (self : Error) (f : core.fmt.Formatter) :
@@ -865,21 +777,21 @@ def Error.Insts.CoreFmtDebug.fmt
     core.fmt.Formatter.write_str f (toStr "InvalidLength")
 
 /-- Trait implementation: [solana_winternitz::{impl core::fmt::Debug for solana_winternitz::Error}]
-    Source: 'src/lib.rs', lines 48:22-48:27 -/
+    Source: 'src/lib.rs', lines 45:22-45:27 -/
 @[reducible]
 def Error.Insts.CoreFmtDebug : core.fmt.Debug Error := {
   fmt := Error.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [solana_winternitz::{impl core::marker::StructuralPartialEq for solana_winternitz::Error}]
-    Source: 'src/lib.rs', lines 48:29-48:38 -/
+    Source: 'src/lib.rs', lines 45:29-45:38 -/
 @[reducible]
 def Error.Insts.CoreMarkerStructuralPartialEq : core.marker.StructuralPartialEq
   Error := {
 }
 
 /-- [solana_winternitz::{impl core::cmp::PartialEq<solana_winternitz::Error> for solana_winternitz::Error}::eq]:
-    Source: 'src/lib.rs', lines 48:29-48:38
+    Source: 'src/lib.rs', lines 45:29-45:38
     Visibility: public -/
 def Error.Insts.CoreCmpPartialEqError.eq
   (self : Error) (other : Error) : Result Bool := do
@@ -888,14 +800,14 @@ def Error.Insts.CoreCmpPartialEqError.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [solana_winternitz::{impl core::cmp::PartialEq<solana_winternitz::Error> for solana_winternitz::Error}]
-    Source: 'src/lib.rs', lines 48:29-48:38 -/
+    Source: 'src/lib.rs', lines 45:29-45:38 -/
 @[reducible]
 def Error.Insts.CoreCmpPartialEqError : core.cmp.PartialEq Error Error := {
   eq := Error.Insts.CoreCmpPartialEqError.eq
 }
 
 /-- Trait implementation: [solana_winternitz::{impl core::cmp::Eq for solana_winternitz::Error}]
-    Source: 'src/lib.rs', lines 48:40-48:42 -/
+    Source: 'src/lib.rs', lines 45:40-45:42 -/
 @[reducible]
 impl_def Error.Insts.CoreCmpEq : core.cmp.Eq Error := {
   partialEqInst := Error.Insts.CoreCmpPartialEqError
@@ -904,7 +816,7 @@ impl_def Error.Insts.CoreCmpEq : core.cmp.Eq Error := {
 }
 
 /-- [solana_winternitz::{impl core::fmt::Display for solana_winternitz::Error}::fmt]:
-    Source: 'src/lib.rs', lines 58:4-63:5
+    Source: 'src/lib.rs', lines 55:4-60:5
     Visibility: public -/
 def Error.Insts.CoreFmtDisplay.fmt
   (self : Error) (f : core.fmt.Formatter) :
@@ -918,31 +830,50 @@ def Error.Insts.CoreFmtDisplay.fmt
       "an encoded value has the wrong length")
 
 /-- Trait implementation: [solana_winternitz::{impl core::fmt::Display for solana_winternitz::Error}]
-    Source: 'src/lib.rs', lines 57:0-64:1 -/
+    Source: 'src/lib.rs', lines 54:0-61:1 -/
 @[reducible]
 def Error.Insts.CoreFmtDisplay : core.fmt.Display Error := {
   fmt := Error.Insts.CoreFmtDisplay.fmt
 }
 
 /-- Trait implementation: [solana_winternitz::{impl core::error::Error for solana_winternitz::Error}]
-    Source: 'src/lib.rs', lines 65:0-65:36 -/
+    Source: 'src/lib.rs', lines 62:0-62:36 -/
 @[reducible]
 def Error.Insts.CoreErrorError : core.error.Error Error := {
   fmtDebugInst := Error.Insts.CoreFmtDebug
   fmtDisplayInst := Error.Insts.CoreFmtDisplay
 }
 
-/-- [solana_winternitz::generic::{solana_winternitz::generic::VerifyingKey<H, E>}::from_bytes]:
-    Source: 'src/lib.rs', lines 106:12-108:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 159:4-159:66
+/-- [solana_winternitz::generic::{solana_winternitz::generic::VerifyingKey<H, E>}::as_bytes]:
+    Source: 'src/lib.rs', lines 76:8-78:9
     Visibility: public -/
-def generic.VerifyingKey.from_bytes
+def generic.VerifyingKey.as_bytes
+  {H : Type _} {E : Type _} (self : generic.VerifyingKey H E) :
+  Result (Array Std.U8 50#usize)
+  := do
+  let (a, _) := self
+  ok a
+
+/-- [solana_winternitz::generic::{impl core::convert::From<[u8; 50usize]> for solana_winternitz::generic::VerifyingKey<H, E>}::from]:
+    Source: 'src/lib.rs', lines 83:8-85:9
+    Visibility: public -/
+def generic.VerifyingKey.Insts.CoreConvertFromArrayU850.from
   (H : Type _) (E : Type _) (bytes : Array Std.U8 50#usize) :
   Result (generic.VerifyingKey H E)
   := do
   ok (bytes, ())
 
+/-- Trait implementation: [solana_winternitz::generic::{impl core::convert::From<[u8; 50usize]> for solana_winternitz::generic::VerifyingKey<H, E>}]
+    Source: 'src/lib.rs', lines 81:4-86:5 -/
+@[reducible]
+def generic.VerifyingKey.Insts.CoreConvertFromArrayU850 (H : Type _) (E :
+  Type _) : core.convert.From (generic.VerifyingKey H E) (Array Std.U8
+  50#usize) := {
+  «from» := generic.VerifyingKey.Insts.CoreConvertFromArrayU850.from H E
+}
+
 /-- [solana_winternitz::generic::{impl core::convert::TryFrom<&'_0 [u8], solana_winternitz::Error> for solana_winternitz::generic::VerifyingKey<H, E>}::try_from::{impl core::ops::function::FnOnce<(core::array::TryFromSliceError,), solana_winternitz::Error> for solana_winternitz::generic::{impl core::convert::TryFrom<&'_0 [u8], solana_winternitz::Error> for solana_winternitz::generic::VerifyingKey<H, E>}::try_from::{closure}<'_0, H, E>}::call_once]:
-    Source: 'src/lib.rs', lines 128:61-128:85; this code is generated from a macro invocation at: 'src/lib.rs', lines 159:4-159:66 -/
+    Source: 'src/lib.rs', lines 93:41-93:65 -/
 def
   generic.TryFromVerifyingKeyShared0SliceU8Error.try_from.closure.Insts.CoreOpsFunctionFnOnceTupleTryFromSliceErrorError.call_once
   {H : Type _} {E : Type _}
@@ -953,7 +884,7 @@ def
   ok Error.InvalidLength
 
 /-- Trait implementation: [solana_winternitz::generic::{impl core::convert::TryFrom<&'_0 [u8], solana_winternitz::Error> for solana_winternitz::generic::VerifyingKey<H, E>}::try_from::{impl core::ops::function::FnOnce<(core::array::TryFromSliceError,), solana_winternitz::Error> for solana_winternitz::generic::{impl core::convert::TryFrom<&'_0 [u8], solana_winternitz::Error> for solana_winternitz::generic::VerifyingKey<H, E>}::try_from::{closure}<'_0, H, E>}]
-    Source: 'src/lib.rs', lines 128:61-128:85; this code is generated from a macro invocation at: 'src/lib.rs', lines 159:4-159:66 -/
+    Source: 'src/lib.rs', lines 93:41-93:65 -/
 @[reducible]
 def
   generic.TryFromVerifyingKeyShared0SliceU8Error.try_from.closure.Insts.CoreOpsFunctionFnOnceTupleTryFromSliceErrorError
@@ -965,13 +896,14 @@ def
 }
 
 /-- [solana_winternitz::generic::{impl core::convert::TryFrom<&'_0 [u8], solana_winternitz::Error> for solana_winternitz::generic::VerifyingKey<H, E>}::try_from]:
-    Source: 'src/lib.rs', lines 127:12-129:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 159:4-159:66
+    Source: 'src/lib.rs', lines 91:8-96:9
     Visibility: public -/
 def generic.VerifyingKey.Insts.CoreConvertTryFromShared0SliceU8Error.try_from
   (H : Type _) (E : Type _) (bytes : Slice Std.U8) :
   Result (core.result.Result (generic.VerifyingKey H E) Error)
   := do
-  let r ← core.array.TryFromSharedArraySlice.try_from 50#usize bytes
+  let r ←
+    core.array.TryFromArrayCopySlice.try_from 50#usize core.marker.CopyU8 bytes
   let r1 ←
     core.result.Result.map_err
       (generic.TryFromVerifyingKeyShared0SliceU8Error.try_from.closure.Insts.CoreOpsFunctionFnOnceTupleTryFromSliceErrorError
@@ -979,14 +911,13 @@ def generic.VerifyingKey.Insts.CoreConvertTryFromShared0SliceU8Error.try_from
   let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
   match cf with
   | core.ops.control_flow.ControlFlow.Continue val =>
-    let vk ← generic.VerifyingKey.from_bytes H E val
-    ok (core.result.Result.Ok vk)
+    ok (core.result.Result.Ok (val, ()))
   | core.ops.control_flow.ControlFlow.Break residual =>
     core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
       (generic.VerifyingKey H E) (core.convert.FromSame Error) residual
 
 /-- Trait implementation: [solana_winternitz::generic::{impl core::convert::TryFrom<&'_0 [u8], solana_winternitz::Error> for solana_winternitz::generic::VerifyingKey<H, E>}]
-    Source: 'src/lib.rs', lines 124:8-130:9; this code is generated from a macro invocation at: 'src/lib.rs', lines 159:4-159:66 -/
+    Source: 'src/lib.rs', lines 88:4-97:5 -/
 @[reducible]
 def generic.VerifyingKey.Insts.CoreConvertTryFromShared0SliceU8Error (H :
   Type _) (E : Type _) : core.convert.TryFrom (generic.VerifyingKey H E) (Slice
@@ -996,96 +927,12 @@ def generic.VerifyingKey.Insts.CoreConvertTryFromShared0SliceU8Error (H :
     E
 }
 
-/-- [solana_winternitz::generic::{impl core::convert::AsRef<[u8]> for solana_winternitz::generic::VerifyingKey<H, E>}::as_ref]:
-    Source: 'src/lib.rs', lines 133:12-135:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 159:4-159:66
-    Visibility: public -/
-def generic.VerifyingKey.Insts.CoreConvertAsRefSliceU8.as_ref
-  {H : Type _} {E : Type _} (self : generic.VerifyingKey H E) :
-  Result (Slice Std.U8)
-  := do
-  let (a, _) := self
-  ok (Array.to_slice a)
-
-/-- Trait implementation: [solana_winternitz::generic::{impl core::convert::AsRef<[u8]> for solana_winternitz::generic::VerifyingKey<H, E>}]
-    Source: 'src/lib.rs', lines 132:8-136:9; this code is generated from a macro invocation at: 'src/lib.rs', lines 159:4-159:66 -/
-@[reducible]
-def generic.VerifyingKey.Insts.CoreConvertAsRefSliceU8 (H : Type _) (E :
-  Type _) : core.convert.AsRef (generic.VerifyingKey H E) (Slice Std.U8) := {
-  as_ref := generic.VerifyingKey.Insts.CoreConvertAsRefSliceU8.as_ref
-}
-
-/-- [solana_winternitz::generic::{impl core::clone::Clone for solana_winternitz::generic::VerifyingKey<H, E>}::clone]:
-    Source: 'src/lib.rs', lines 80:12-82:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 159:4-159:66
-    Visibility: public -/
-def generic.VerifyingKey.Insts.CoreCloneClone.clone
-  {H : Type _} {E : Type _} (self : generic.VerifyingKey H E) :
-  Result (generic.VerifyingKey H E)
-  := do
-  ok self
-
-/-- Trait implementation: [solana_winternitz::generic::{impl core::clone::Clone for solana_winternitz::generic::VerifyingKey<H, E>}]
-    Source: 'src/lib.rs', lines 79:8-83:9; this code is generated from a macro invocation at: 'src/lib.rs', lines 159:4-159:66 -/
-@[reducible]
-def generic.VerifyingKey.Insts.CoreCloneClone (H : Type _) (E : Type _) :
-  core.clone.Clone (generic.VerifyingKey H E) := {
-  clone := generic.VerifyingKey.Insts.CoreCloneClone.clone
-}
-
-/-- Trait implementation: [solana_winternitz::generic::{impl core::marker::Copy for solana_winternitz::generic::VerifyingKey<H, E>}]
-    Source: 'src/lib.rs', lines 84:8-84:45; this code is generated from a macro invocation at: 'src/lib.rs', lines 159:4-159:66 -/
-@[reducible]
-def generic.VerifyingKey.Insts.CoreMarkerCopy (H : Type _) (E : Type _) :
-  core.marker.Copy (generic.VerifyingKey H E) := {
-  cloneInst := generic.VerifyingKey.Insts.CoreCloneClone H E
-}
-
-/-- [solana_winternitz::generic::{impl core::cmp::PartialEq<solana_winternitz::generic::VerifyingKey<H, E>> for solana_winternitz::generic::VerifyingKey<H, E>}::eq]:
-    Source: 'src/lib.rs', lines 86:12-88:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 159:4-159:66
-    Visibility: public -/
-def generic.VerifyingKey.Insts.CoreCmpPartialEqVerifyingKey.eq
-  {H : Type _} {E : Type _} (self : generic.VerifyingKey H E)
-  (other : generic.VerifyingKey H E) :
-  Result Bool
-  := do
-  let (a, _) := self
-  let (a1, _) := other
-  core.array.equality.PartialEqArray.eq core.cmp.PartialEqU8 a a1
-
-/-- Trait implementation: [solana_winternitz::generic::{impl core::cmp::PartialEq<solana_winternitz::generic::VerifyingKey<H, E>> for solana_winternitz::generic::VerifyingKey<H, E>}]
-    Source: 'src/lib.rs', lines 85:8-89:9; this code is generated from a macro invocation at: 'src/lib.rs', lines 159:4-159:66 -/
-@[reducible]
-def generic.VerifyingKey.Insts.CoreCmpPartialEqVerifyingKey (H : Type _) (E :
-  Type _) : core.cmp.PartialEq (generic.VerifyingKey H E) (generic.VerifyingKey
-  H E) := {
-  eq := generic.VerifyingKey.Insts.CoreCmpPartialEqVerifyingKey.eq
-}
-
-/-- Trait implementation: [solana_winternitz::generic::{impl core::cmp::Eq for solana_winternitz::generic::VerifyingKey<H, E>}]
-    Source: 'src/lib.rs', lines 90:8-90:43; this code is generated from a macro invocation at: 'src/lib.rs', lines 159:4-159:66 -/
-@[reducible]
-impl_def generic.VerifyingKey.Insts.CoreCmpEq (H : Type _) (E : Type _) :
-  core.cmp.Eq (generic.VerifyingKey H E) := {
-  partialEqInst := generic.VerifyingKey.Insts.CoreCmpPartialEqVerifyingKey H E
-  assert_fields_are_eq := core.cmp.Eq.assert_fields_are_eq.default
-    (generic.VerifyingKey.Insts.CoreCmpEq H E)
-}
-
-/-- [solana_winternitz::generic::{solana_winternitz::generic::VerifyingKey<H, E>}::as_bytes]:
-    Source: 'src/lib.rs', lines 119:12-121:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 159:4-159:66
-    Visibility: public -/
-def generic.VerifyingKey.as_bytes
-  {H : Type _} {E : Type _} (self : generic.VerifyingKey H E) :
-  Result (Array Std.U8 50#usize)
-  := do
-  let (a, _) := self
-  ok a
-
 /-- [solana_winternitz::primitives::ROLE_TREE]
     Source: 'src/primitives.rs', lines 23:0-23:35 -/
 @[global_simps, irreducible] def primitives.ROLE_TREE : Std.U8 := 1#u8
 
 /-- [solana_winternitz::primitives::tree_tweak]:
-    Source: 'src/primitives.rs', lines 112:0-116:1 -/
+    Source: 'src/primitives.rs', lines 115:0-119:1 -/
 def primitives.tree_tweak
   (level : Std.U8) (index : Std.U32) : Result (Array Std.U8 6#usize) := do
   let (s, index_mut_back) ←
@@ -1100,7 +947,7 @@ def primitives.tree_tweak
   ok (index_mut_back s2)
 
 /-- [solana_winternitz::primitives::leaf_hash]:
-    Source: 'src/primitives.rs', lines 119:0-121:1 -/
+    Source: 'src/primitives.rs', lines 122:0-124:1 -/
 def primitives.leaf_hash
   {H : Type _} (hashHashInst : hash.Hash H) (parameter : Array Std.U8 18#usize)
   (leaf : Std.U32) (ends : Slice Std.U8) :
@@ -1113,14 +960,14 @@ def primitives.leaf_hash
   hashHashInst.hashv s2
 
 /-- [solana_winternitz::primitives::{solana_winternitz::primitives::Chain<H>}::TWEAK]
-    Source: 'src/primitives.rs', lines 84:4-84:39 -/
+    Source: 'src/primitives.rs', lines 87:4-87:39 -/
 @[global_simps, irreducible]
 def primitives.Chain.TWEAK {H : Type _} (hashHashInst : hash.Hash H)
   : Std.Usize :=
   PARAMETER_LEN
 
 /-- [solana_winternitz::primitives::{solana_winternitz::primitives::Chain<H>}::INDEX]
-    Source: 'src/primitives.rs', lines 86:4-86:45 -/
+    Source: 'src/primitives.rs', lines 89:4-89:45 -/
 @[global_simps, irreducible]
 def primitives.Chain.INDEX {H : Type _} (hashHashInst : hash.Hash H)
   : Result Std.Usize := do
@@ -1128,7 +975,7 @@ def primitives.Chain.INDEX {H : Type _} (hashHashInst : hash.Hash H)
   i + 4#usize
 
 /-- [solana_winternitz::primitives::{solana_winternitz::primitives::Chain<H>}::POSITION]
-    Source: 'src/primitives.rs', lines 87:4-87:44 -/
+    Source: 'src/primitives.rs', lines 90:4-90:44 -/
 @[global_simps, irreducible]
 def primitives.Chain.POSITION {H : Type _} (hashHashInst : hash.Hash H)
   : Result Std.Usize := do
@@ -1141,13 +988,13 @@ def primitives.Chain.POSITION {H : Type _} (hashHashInst : hash.Hash H)
 def primitives.CHAIN_TWEAK_LENGTH : Std.Usize := 7#usize
 
 /-- [solana_winternitz::primitives::CHAIN_VALUE]
-    Source: 'src/primitives.rs', lines 79:0-79:62 -/
+    Source: 'src/primitives.rs', lines 82:0-82:62 -/
 @[global_simps, irreducible]
 def primitives.CHAIN_VALUE : Result Std.Usize :=
   PARAMETER_LEN + primitives.CHAIN_TWEAK_LENGTH
 
 /-- [solana_winternitz::primitives::{solana_winternitz::primitives::Chain<H>}::walk]: loop body 0:
-    Source: 'src/primitives.rs', lines 102:8-106:9 -/
+    Source: 'src/primitives.rs', lines 105:8-109:9 -/
 @[rust_loop_body]
 def primitives.Chain.walk_loop.body
   {H : Type _} (hashHashInst : hash.Hash H) (i : Std.Usize)
@@ -1176,7 +1023,7 @@ def primitives.Chain.walk_loop.body
     ok (cont (iter1, a2))
 
 /-- [solana_winternitz::primitives::{solana_winternitz::primitives::Chain<H>}::walk]: loop 0:
-    Source: 'src/primitives.rs', lines 102:8-106:9 -/
+    Source: 'src/primitives.rs', lines 105:8-109:9 -/
 @[rust_loop]
 def primitives.Chain.walk_loop
   {H : Type _} (hashHashInst : hash.Hash H) (i : Std.Usize)
@@ -1189,7 +1036,7 @@ def primitives.Chain.walk_loop
     (iter, a)
 
 /-- [solana_winternitz::primitives::{solana_winternitz::primitives::Chain<H>}::walk]:
-    Source: 'src/primitives.rs', lines 99:4-108:5 -/
+    Source: 'src/primitives.rs', lines 102:4-111:5 -/
 def primitives.Chain.walk
   {H : Type _} (hashHashInst : hash.Hash H) (self : primitives.Chain H)
   (i : Std.U8) («from» : Std.U8) («to» : Std.U8)
@@ -1224,7 +1071,7 @@ def primitives.Chain.walk
 @[global_simps, irreducible] def primitives.ROLE_CHAIN : Std.U8 := 0#u8
 
 /-- [solana_winternitz::primitives::{solana_winternitz::primitives::Chain<H>}::new]:
-    Source: 'src/primitives.rs', lines 89:4-95:5 -/
+    Source: 'src/primitives.rs', lines 92:4-98:5 -/
 def primitives.Chain.new
   {H : Type _} (hashHashInst : hash.Hash H) (parameter : Array Std.U8 18#usize)
   (leaf : Std.U32) :
@@ -1253,32 +1100,37 @@ def primitives.Chain.new
   let buf3 := index_mut_back1 s5
   ok (buf3, ())
 
+/-- [solana_winternitz::primitives::MAX_ELEMENTS_LEN]
+    Source: 'src/primitives.rs', lines 31:0-31:49 -/
+@[global_simps, irreducible]
+def primitives.MAX_ELEMENTS_LEN : Result Std.Usize :=
+  67#usize * primitives.ELEMENT_LEN
+
 /-- [solana_winternitz::primitives::leaf]: loop body 0:
-    Source: 'src/primitives.rs', lines 52:4-56:5
+    Source: 'src/primitives.rs', lines 55:4-59:5
     Visibility: public -/
 @[rust_loop_body]
 def primitives.leaf_loop.body
-  {H : Type _} {E : Type _} {Clause1_Codeword : Type _} {Clause1_Signature :
-  Type _} {Clause1_Clause5_Error : Type _} (hashHashInst : hash.Hash H)
-  (encodingEncodingInst : encoding.Encoding E Clause1_Codeword
-  Clause1_Signature Clause1_Clause5_Error) (x : Slice Std.U8)
-  (iter : core.ops.range.Range Std.Usize) (elements : Slice Std.U8)
-  (chain : primitives.Chain H) :
-  Result (ControlFlow ((core.ops.range.Range Std.Usize) × (Slice Std.U8) ×
-    (primitives.Chain H)) (Slice Std.U8))
+  {H : Type _} {E : Type _} {Clause1_Codeword : Type _} (hashHashInst :
+  hash.Hash H) (encodingEncodingInst : encoding.Encoding E Clause1_Codeword)
+  (elements : Slice Std.U8) (x : Slice Std.U8)
+  (iter : core.ops.range.Range Std.Usize) (chain : primitives.Chain H)
+  (ends : Array Std.U8 2144#usize) :
+  Result (ControlFlow ((core.ops.range.Range Std.Usize) × (primitives.Chain H)
+    × (Array Std.U8 2144#usize)) (Array Std.U8 2144#usize))
   := do
   let (o, iter1) ←
     core.iter.range.IteratorRange.next core.iter.range.StepUsize iter
   match o with
-  | none => ok (done elements)
+  | none => ok (done ends)
   | some i =>
     let i1 ← i * primitives.ELEMENT_LEN
-    let (s, index_mut_back) ←
-      core.slice.index.Slice.index_mut
+    let s ←
+      core.slice.index.Slice.index
         (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) elements
         { start := i1 }
-    let (element, index_mut_back1) ←
-      core.slice.index.Slice.index_mut
+    let element ←
+      core.slice.index.Slice.index
         (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) s
         { «end» := primitives.ELEMENT_LEN }
     let i2 ← lift (UScalar.cast .U8 i)
@@ -1288,78 +1140,86 @@ def primitives.leaf_loop.body
     let i4 ← encodingEncodingInst.TOP
     let («end», chain1) ←
       primitives.Chain.walk hashHashInst chain i2 i3 i4 a
-    let s1 ← lift (Array.to_slice «end»)
-    let element1 ←
-      core.slice.Slice.copy_from_slice core.marker.CopyU8 element s1
-    let s2 := index_mut_back1 element1
-    let elements1 := index_mut_back s2
-    ok (cont (iter1, elements1, chain1))
+    let (s1, index_mut_back) ←
+      core.array.Array.index_mut (core.ops.index.IndexMutSlice
+        (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8)) ends
+        { start := i1 }
+    let (s2, index_mut_back1) ←
+      core.slice.index.Slice.index_mut
+        (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) s1
+        { «end» := primitives.ELEMENT_LEN }
+    let s3 ← lift (Array.to_slice «end»)
+    let s4 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s2 s3
+    let s5 := index_mut_back1 s4
+    let ends1 := index_mut_back s5
+    ok (cont (iter1, chain1, ends1))
 
 /-- [solana_winternitz::primitives::leaf]: loop 0:
-    Source: 'src/primitives.rs', lines 52:4-56:5
+    Source: 'src/primitives.rs', lines 55:4-59:5
     Visibility: public -/
 @[rust_loop]
 def primitives.leaf_loop
-  {H : Type _} {E : Type _} {Clause1_Codeword : Type _} {Clause1_Signature :
-  Type _} {Clause1_Clause5_Error : Type _} (hashHashInst : hash.Hash H)
-  (encodingEncodingInst : encoding.Encoding E Clause1_Codeword
-  Clause1_Signature Clause1_Clause5_Error)
+  {H : Type _} {E : Type _} {Clause1_Codeword : Type _} (hashHashInst :
+  hash.Hash H) (encodingEncodingInst : encoding.Encoding E Clause1_Codeword)
   (iter : core.ops.range.Range Std.Usize) (elements : Slice Std.U8)
-  (chain : primitives.Chain H) (x : Slice Std.U8) :
-  Result (Slice Std.U8)
+  (x : Slice Std.U8) (chain : primitives.Chain H)
+  (ends : Array Std.U8 2144#usize) :
+  Result (Array Std.U8 2144#usize)
   := do
   loop
-    (fun (iter1, elements1, chain1) => primitives.leaf_loop.body hashHashInst
-      encodingEncodingInst x iter1 elements1 chain1)
-    (iter, elements, chain)
+    (fun (iter1, chain1, ends1) => primitives.leaf_loop.body hashHashInst
+      encodingEncodingInst elements x iter1 chain1 ends1)
+    (iter, chain, ends)
 
 /-- [solana_winternitz::primitives::leaf]:
-    Source: 'src/primitives.rs', lines 40:0-58:1
+    Source: 'src/primitives.rs', lines 42:0-61:1
     Visibility: public -/
 def primitives.leaf
-  {H : Type _} {E : Type _} {Clause1_Codeword : Type _} {Clause1_Signature :
-  Type _} {Clause1_Clause5_Error : Type _} (hashHashInst : hash.Hash H)
-  (encodingEncodingInst : encoding.Encoding E Clause1_Codeword
-  Clause1_Signature Clause1_Clause5_Error) (parameter : Array Std.U8 18#usize)
-  (index : Std.U32) (salt : Slice Std.U8) (elements : Slice Std.U8)
-  (message : Array Std.U8 32#usize) :
-  Result ((Option (Array Std.U8 32#usize)) × (Slice Std.U8))
+  {H : Type _} {E : Type _} {Clause1_Codeword : Type _} (hashHashInst :
+  hash.Hash H) (encodingEncodingInst : encoding.Encoding E Clause1_Codeword)
+  (parameter : Array Std.U8 18#usize) (index : Std.U32) (salt : Slice Std.U8)
+  (elements : Slice Std.U8) (message : Array Std.U8 32#usize) :
+  Result (Option (Array Std.U8 32#usize))
   := do
   let i ← encodingEncodingInst.CHAINS
   massert (i <= 256#usize)
-  let i1 := Slice.len salt
-  let i2 ← encodingEncodingInst.SALT_LEN
-  massert (i1 = i2)
-  let i3 := Slice.len elements
-  let i4 ← encodingEncodingInst.ELEMENTS_LEN
+  let i1 ← primitives.MAX_ELEMENTS_LEN
+  let i2 ← encodingEncodingInst.ELEMENTS_LEN
+  massert (i2 <= i1)
+  let i3 := Slice.len salt
+  let i4 ← encodingEncodingInst.SALT_LEN
   massert (i3 = i4)
+  let i5 := Slice.len elements
+  massert (i5 = i2)
   let o ←
     encodingEncodingInst.encode hashHashInst parameter index salt message
   let cf ← core.option.Option.Insts.CoreOpsTry_traitTry.branch o
   match cf with
   | core.ops.control_flow.ControlFlow.Continue val =>
-    let chain ← primitives.Chain.new hashHashInst parameter index
     let x ←
       encodingEncodingInst.coreconvertAsRefSelf_CodewordSliceU8Inst.as_ref val
-    let elements1 ←
+    let chain ← primitives.Chain.new hashHashInst parameter index
+    let ends := Array.repeat 2144#usize 0#u8
+    let ends1 ←
       primitives.leaf_loop hashHashInst encodingEncodingInst
-        { start := 0#usize, «end» := i } elements chain x
-    let a ← primitives.leaf_hash hashHashInst parameter index elements1
-    ok (some a, elements1)
+        { start := 0#usize, «end» := i } elements x chain ends
+    let s ←
+      core.array.Array.index (core.ops.index.IndexSlice
+        (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8)) ends1
+        { «end» := i2 }
+    let a ← primitives.leaf_hash hashHashInst parameter index s
+    ok (some a)
   | core.ops.control_flow.ControlFlow.Break residual =>
-    let o1 ←
-      core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
-        (Array Std.U8 32#usize) residual
-    ok (o1, elements)
+    core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
+      (Array Std.U8 32#usize) residual
 
 /-- [solana_winternitz::generic::{solana_winternitz::generic::VerifyingKey<H, E>}::parameter]:
-    Source: 'src/lib.rs', lines 191:8-193:9
+    Source: 'src/lib.rs', lines 117:8-119:9
     Visibility: public -/
 def generic.VerifyingKey.parameter
-  {H : Type _} {E : Type _} {Clause1_Codeword : Type _} {Clause1_Signature :
-  Type _} {Clause1_Clause5_Error : Type _} (hashHashInst : hash.Hash H)
-  (encodingEncodingInst : encoding.Encoding E Clause1_Codeword
-  Clause1_Signature Clause1_Clause5_Error) (self : generic.VerifyingKey H E) :
+  {H : Type _} {E : Type _} {Clause1_Codeword : Type _} (hashHashInst :
+  hash.Hash H) (encodingEncodingInst : encoding.Encoding E Clause1_Codeword)
+  (self : generic.VerifyingKey H E) :
   Result (Array Std.U8 18#usize)
   := do
   let (a, _) := self
@@ -1371,90 +1231,40 @@ def generic.VerifyingKey.parameter
   core.result.Result.unwrap core.fmt.DebugTryFromSliceError r
 
 /-- [solana_winternitz::generic::{solana_winternitz::generic::VerifyingKey<H, E>}::verify]:
-    Source: 'src/lib.rs', lines 165:8-179:9
+    Source: 'src/lib.rs', lines 104:8-113:9
     Visibility: public -/
 def generic.VerifyingKey.verify
-  {H : Type _} {E : Type _} {Clause1_Codeword : Type _} {Clause1_Signature :
-  Type _} {Clause1_Clause5_Error : Type _} (hashHashInst : hash.Hash H)
-  (encodingEncodingInst : encoding.Encoding E Clause1_Codeword
-  Clause1_Signature Clause1_Clause5_Error) (self : generic.VerifyingKey H E)
-  (digest : Array Std.U8 32#usize) (signature : Clause1_Signature) :
+  {H : Type _} {E : Type _} {Clause1_Codeword : Type _} (hashHashInst :
+  hash.Hash H) (encodingEncodingInst : encoding.Encoding E Clause1_Codeword)
+  (self : generic.VerifyingKey H E) (digest : Array Std.U8 32#usize)
+  (signature : Slice Std.U8) :
   Result (core.result.Result Unit Error)
   := do
-  let (s, _) ←
-    encodingEncodingInst.coreconvertAsMutSelf_SignatureSliceU8Inst.as_mut
-      signature
-  let i ← encodingEncodingInst.SALT_LEN
-  let ((salt, elements), _) ← core.slice.Slice.split_at_mut s i
-  let a ←
-    generic.VerifyingKey.parameter hashHashInst encodingEncodingInst self
-  let (o, _) ←
-    primitives.leaf hashHashInst encodingEncodingInst a 0#u32 salt elements
-      digest
-  let r ← core.option.Option.ok_or o Error.InvalidSignature
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue val =>
-    let (a1, _) := self
-    let s1 ←
-      core.array.Array.index (core.ops.index.IndexSlice
-        (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8)) a1
-        { «end» := primitives.ELEMENT_LEN }
-    let b ← Array.Insts.CoreCmpPartialEqSlice.eq core.cmp.PartialEqU8 val s1
-    if b
-    then ok (core.result.Result.Ok ())
-    else ok (core.result.Result.Err Error.InvalidSignature)
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-      Unit (core.convert.FromSame Error) residual
-
-/-- Trait implementation: [solana_winternitz::generic::{impl core::marker::StructuralPartialEq for solana_winternitz::generic::Signature<N>}]
-    Source: 'src/lib.rs', lines 198:33-198:42 -/
-@[reducible]
-def generic.Signature.Insts.CoreMarkerStructuralPartialEq (N : Std.Usize) :
-  core.marker.StructuralPartialEq (generic.Signature N) := {
-}
-
-/-- [solana_winternitz::generic::{impl core::cmp::PartialEq<solana_winternitz::generic::Signature<N>> for solana_winternitz::generic::Signature<N>}::eq]:
-    Source: 'src/lib.rs', lines 198:33-198:42
-    Visibility: public -/
-def generic.Signature.Insts.CoreCmpPartialEqSignature.eq
-  {N : Std.Usize} (self : generic.Signature N) (other : generic.Signature N) :
-  Result Bool
-  := do
-  core.array.equality.PartialEqArray.eq core.cmp.PartialEqU8 self other
-
-/-- Trait implementation: [solana_winternitz::generic::{impl core::cmp::PartialEq<solana_winternitz::generic::Signature<N>> for solana_winternitz::generic::Signature<N>}]
-    Source: 'src/lib.rs', lines 198:33-198:42 -/
-@[reducible]
-def generic.Signature.Insts.CoreCmpPartialEqSignature (N : Std.Usize) :
-  core.cmp.PartialEq (generic.Signature N) (generic.Signature N) := {
-  eq := generic.Signature.Insts.CoreCmpPartialEqSignature.eq
-}
-
-/-- [solana_winternitz::generic::{impl core::cmp::Eq for solana_winternitz::generic::Signature<N>}::assert_fields_are_eq]:
-    Source: 'src/lib.rs', lines 198:44-198:46
-    Visibility: public -/
-def generic.Signature.Insts.CoreCmpEq.assert_fields_are_eq
-  {N : Std.Usize} (self : generic.Signature N) : Result Unit := do
-  ok ()
-
-/-- Trait implementation: [solana_winternitz::generic::{impl core::cmp::Eq for solana_winternitz::generic::Signature<N>}]
-    Source: 'src/lib.rs', lines 198:44-198:46 -/
-@[reducible]
-def generic.Signature.Insts.CoreCmpEq (N : Std.Usize) : core.cmp.Eq
-  (generic.Signature N) := {
-  partialEqInst := generic.Signature.Insts.CoreCmpPartialEqSignature N
-  assert_fields_are_eq :=
-    generic.Signature.Insts.CoreCmpEq.assert_fields_are_eq
-}
-
-/-- [solana_winternitz::generic::{solana_winternitz::generic::Signature<N>}::as_bytes]:
-    Source: 'src/lib.rs', lines 119:12-121:13; this code is generated from a macro invocation at: 'src/lib.rs', lines 202:4-202:50
-    Visibility: public -/
-def generic.Signature.as_bytes
-  {N : Std.Usize} (self : generic.Signature N) : Result (Array Std.U8 N) := do
-  ok self
+  let i := Slice.len signature
+  let i1 ← encodingEncodingInst.SIGNATURE_LEN
+  if i != i1
+  then ok (core.result.Result.Err Error.InvalidLength)
+  else
+    let i2 ← encodingEncodingInst.SALT_LEN
+    let (salt, elements) ← core.slice.Slice.split_at signature i2
+    let a ←
+      generic.VerifyingKey.parameter hashHashInst encodingEncodingInst self
+    let o ←
+      primitives.leaf hashHashInst encodingEncodingInst a 0#u32 salt elements
+        digest
+    match o with
+    | none => ok (core.result.Result.Err Error.InvalidSignature)
+    | some leaf =>
+      let (a1, _) := self
+      let s ←
+        core.array.Array.index (core.ops.index.IndexSlice
+          (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8)) a1
+          { «end» := primitives.ELEMENT_LEN }
+      let b ←
+        Array.Insts.CoreCmpPartialEqSlice.eq core.cmp.PartialEqU8 leaf s
+      if b
+      then ok (core.result.Result.Ok ())
+      else ok (core.result.Result.Err Error.InvalidSignature)
 
 /-- [solana_winternitz::primitives::TREE_TWEAK_LENGTH]
     Source: 'src/primitives.rs', lines 28:0-28:35 -/
@@ -1462,7 +1272,7 @@ def generic.Signature.as_bytes
 def primitives.TREE_TWEAK_LENGTH : Std.Usize := 6#usize
 
 /-- [solana_winternitz::primitives::node]:
-    Source: 'src/primitives.rs', lines 66:0-75:1
+    Source: 'src/primitives.rs', lines 69:0-78:1
     Visibility: public -/
 def primitives.node
   {H : Type _} (hashHashInst : hash.Hash H) (parameter : Array Std.U8 18#usize)

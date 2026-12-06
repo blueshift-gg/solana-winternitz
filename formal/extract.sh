@@ -11,15 +11,17 @@ tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 
 # The whole verify-only crate (no `sign` feature). The hash implementations and the
 # syscall declarations stay opaque: the code is generic over `Hash`, and so are the claims.
-# Left out of `generic`: `ref_from_bytes`, a pointer cast Aeneas does not take; the
-# `Debug` and `Hash` impls, which it cannot translate; and the `From<_> for [u8; N]`
-# impls, which it gives one name.
+# Left out of `generic`: `VerifyingKey`'s derived impls, which need `PhantomData` and
+# formatter models Aeneas's library lacks.
 (cd "$root" && "$AENEAS/charon/bin/charon" cargo --preset=aeneas \
   --opaque 'solana_winternitz::hash' --opaque 'solana_winternitz::syscalls' \
-  --exclude 'solana_winternitz::generic::_::ref_from_bytes' \
+  --exclude 'solana_winternitz::generic::{impl core::clone::Clone for _}' \
+  --exclude 'solana_winternitz::generic::{impl core::marker::Copy for _}' \
+  --exclude 'solana_winternitz::generic::{impl core::marker::StructuralPartialEq for _}' \
+  --exclude 'solana_winternitz::generic::{impl core::cmp::PartialEq<_> for _}' \
+  --exclude 'solana_winternitz::generic::{impl core::cmp::Eq for _}' \
   --exclude 'solana_winternitz::generic::{impl core::fmt::Debug for _}' \
   --exclude 'solana_winternitz::generic::{impl core::hash::Hash for _}' \
-  --exclude 'solana_winternitz::generic::{impl core::convert::From<_> for _}' \
   --dest-file "$tmp/solana_winternitz.llbc" >/dev/null)
 "$AENEAS/bin/aeneas" -backend lean -split-files -use-lean-modules false -all-computable \
   -dest "$dest" -subdir Spec/Extracted/SolanaWinternitz "$tmp/solana_winternitz.llbc" >/dev/null
