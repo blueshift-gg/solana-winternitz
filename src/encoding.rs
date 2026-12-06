@@ -2,7 +2,6 @@
 
 use crate::{
     Hash, MESSAGE_LEN, PARAMETER_LEN,
-    generic::Signature,
     primitives::{ELEMENT_LEN, ROLE_MESSAGE},
 };
 
@@ -11,8 +10,8 @@ use crate::{
 /// dominate one another digit by digit, or one signature yields another.
 ///
 /// [`TargetSum`] is Construction 6, the default; [`Checksum`] is classical
-/// Winternitz. The scheme's signature is `salt ‖ elements`, one 32-byte
-/// element per digit.
+/// Winternitz. A one-time signature is `salt ‖ elements`, one 32-byte element
+/// per digit.
 ///
 /// Sealed: the verifier relies on every digit being at most [`Self::TOP`], on
 /// the lengths below, on incomparability, and on the message hash's length
@@ -21,8 +20,9 @@ use crate::{
 pub trait Encoding: sealed::Sealed {
     /// The codeword: one digit per chain, each at most [`Self::TOP`].
     type Codeword: AsRef<[u8]>;
-    /// `(ρ, σ_OTS)` of Construction 3: [`Signature`] at [`Self::SIGNATURE_LEN`].
-    type Signature: Copy + AsRef<[u8]> + AsMut<[u8]> + for<'a> TryFrom<&'a [u8]>;
+    /// Names the encoding in key derivation, so one seed's keys under two
+    /// encodings share no chain.
+    const DOMAIN: [u8; 3];
     /// `v`: the number of chains.
     const CHAINS: usize;
     /// `2^w − 1`: the last position of a chain.
@@ -31,7 +31,7 @@ pub trait Encoding: sealed::Sealed {
     const SALT_LEN: usize;
     /// The chain elements of a signature.
     const ELEMENTS_LEN: usize = Self::CHAINS * ELEMENT_LEN;
-    /// The signature's length.
+    /// The length of `(ρ, σ_OTS)`, Construction 3's one-time signature.
     const SIGNATURE_LEN: usize = Self::SALT_LEN + Self::ELEMENTS_LEN;
 
     /// The codeword of `message` at `leaf` under `salt`, or `None` when this
@@ -57,13 +57,13 @@ pub const TARGET_SUM: u16 = 388;
 /// (Lemma 7). The target sum is hashed with the message, so the codewords of
 /// one `T` are not those of another; the message tweak alone uses a
 /// little-endian leaf index, as in hash-sig.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct TargetSum<const T: u16>;
 
 impl<const T: u16> Encoding for TargetSum<T> {
     /// 36 four-bit digits from an 18-byte hash; ≥ 138 bits, eq. (13).
     type Codeword = [u8; 36];
-    type Signature = Signature<{ SALT_LEN + 36 * ELEMENT_LEN }>;
+    const DOMAIN: [u8; 3] = [0, T.to_le_bytes()[0], T.to_le_bytes()[1]];
     const CHAINS: usize = 36;
     const TOP: u8 = 15;
     const SALT_LEN: usize = SALT_LEN;
@@ -100,13 +100,13 @@ impl<const T: u16> Encoding for TargetSum<T> {
 /// It has no salt and never retries, and it signs the digest as given: two
 /// messages with one digest share a signature, so the digest must come from a
 /// collision-resistant hash. Verification cost depends on the digest.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Checksum<const W: u8>;
 
 impl Encoding for Checksum<4> {
     /// `len_1 = 64`, `len_2 = 3`: the checksum is at most 64 · 15 < 16³.
     type Codeword = [u8; 67];
-    type Signature = Signature<{ <Checksum<4> as Encoding>::SIGNATURE_LEN }>;
+    const DOMAIN: [u8; 3] = [1, 4, 0];
     const CHAINS: usize = 67;
     const TOP: u8 = 15;
     const SALT_LEN: usize = 0;
@@ -134,7 +134,7 @@ impl Encoding for Checksum<4> {
 impl Encoding for Checksum<8> {
     /// `len_1 = 32`, `len_2 = 2`: the checksum is at most 32 · 255 < 256².
     type Codeword = [u8; 34];
-    type Signature = Signature<{ <Checksum<8> as Encoding>::SIGNATURE_LEN }>;
+    const DOMAIN: [u8; 3] = [1, 8, 0];
     const CHAINS: usize = 34;
     const TOP: u8 = 255;
     const SALT_LEN: usize = 0;

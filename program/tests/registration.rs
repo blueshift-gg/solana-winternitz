@@ -19,7 +19,7 @@ fn create_sign_verify_and_spend() {
 
     // Secrets remain in the host key file. Only the public key and signature go on-chain.
     let digest = [7; 32];
-    let mut signer = SigningKey::create(directory.join("once.key")).unwrap();
+    let mut signer = SigningKey::create(directory.join("once.key"), &[0x11; 32], 0).unwrap();
     let signature = signer.sign(&digest).unwrap();
     let public_key = *signer.verifying_key().as_bytes();
 
@@ -74,7 +74,7 @@ fn create_sign_verify_and_spend() {
     }
 
     let current = created.resulting_accounts;
-    let data = [&[1][..], &digest, signature.as_bytes()].concat();
+    let data = [&[1][..], &digest, &signature].concat();
     let verify = Instruction::new_with_bytes(program, &data, vec![AccountMeta::new(key, false)]);
     for offset in [1, 33, data.len() - 1] {
         let mut bad = verify.clone();

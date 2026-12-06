@@ -8,11 +8,11 @@ pub trait Hash {
 }
 
 /// Keccak-256.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Keccak256;
 
 /// SHA-256.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Sha256;
 
 /// `$name` hashes with `$syscall` on chain and RustCrypto's `$host` elsewhere.

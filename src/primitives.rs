@@ -27,11 +27,13 @@ const CHAIN_TWEAK_LENGTH: usize = 7;
 /// `tweakmt(l, i)` of eq. (18): `role ‖ level ‖ index`.
 const TREE_TWEAK_LENGTH: usize = 6;
 
+/// The largest encoding's chain elements: `Checksum<4>`'s 67.
+const MAX_ELEMENTS_LEN: usize = 67 * ELEMENT_LEN;
+
 /// The leaf that a one-time signature `(salt, elements)` at `index` commits to
 /// for `message`, or `None` if the encoding refuses the salt (Construction 3,
 /// Ver, steps 1–6). A valid signature's leaf equals the signer's; anything
-/// else gives an unrelated value. `elements` is walked in place: each element
-/// is left at its chain's end.
+/// else gives an unrelated value.
 ///
 /// # Panics
 ///
@@ -41,20 +43,21 @@ pub fn leaf<H: Hash, E: Encoding>(
     parameter: &[u8; PARAMETER_LEN],
     index: u32,
     salt: &[u8],
-    elements: &mut [u8],
+    elements: &[u8],
     message: &[u8; MESSAGE_LEN],
 ) -> Option<Node> {
-    const { assert!(E::CHAINS <= 256, "chain indices are one byte") };
+    const { assert!(E::CHAINS <= 256 && E::ELEMENTS_LEN <= MAX_ELEMENTS_LEN) };
     assert!(salt.len() == E::SALT_LEN && elements.len() == E::ELEMENTS_LEN);
     let x = E::encode::<H>(parameter, index, salt, message)?;
-    let mut chain = Chain::<H>::new(parameter, index);
     let x = x.as_ref();
+    let mut chain = Chain::<H>::new(parameter, index);
+    let mut ends = [0u8; MAX_ELEMENTS_LEN];
     for i in 0..E::CHAINS {
-        let element = &mut elements[i * ELEMENT_LEN..][..ELEMENT_LEN];
-        let end = chain.walk(i as u8, x[i], E::TOP, (&*element).try_into().unwrap());
-        element.copy_from_slice(&end);
+        let element = &elements[i * ELEMENT_LEN..][..ELEMENT_LEN];
+        let end = chain.walk(i as u8, x[i], E::TOP, element.try_into().unwrap());
+        ends[i * ELEMENT_LEN..][..ELEMENT_LEN].copy_from_slice(&end);
     }
-    Some(leaf_hash::<H>(parameter, index, elements))
+    Some(leaf_hash::<H>(parameter, index, &ends[..E::ELEMENTS_LEN]))
 }
 
 /// Construction 1 node at `level` ≥ 1, `Th(P, tweakmt(level, index), (left, right))`.

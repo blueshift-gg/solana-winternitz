@@ -12,7 +12,7 @@ Verification is `no_std` and hashes with Solana's syscalls.
 | Crate | Max. signatures per key | Signature | Public key | Verify CU |
 |---|---:|---:|---:|---:|
 | `solana-winternitz` | 1 | 1,177 bytes | 50 bytes | ~24,000 |
-| [`solana-xmss`](https://github.com/blueshift-gg/solana-xmss) | 256 | 1,437 bytes | 50 bytes | ~25,600 |
+| [`solana-xmss`](https://github.com/blueshift-gg/solana-xmss) | 256 | 1,437 bytes | 50 bytes | ~25,700 |
 
 A one-time key must sign exactly one message: two signatures from the same
 key let anyone forge. If a signed message can fail and need signing again,
@@ -27,11 +27,10 @@ solana-winternitz = "0.4.0"
 ```
 
 ```rust
-use solana_winternitz::{Error, Signature, VerifyingKey};
+use solana_winternitz::{Error, VerifyingKey};
 
 fn verify(key: &[u8], digest: &[u8; 32], signature: &[u8]) -> Result<(), Error> {
-    let key = VerifyingKey::ref_from_bytes(key)?;
-    key.verify(digest, Signature::ref_from_bytes(signature)?)
+    VerifyingKey::try_from(key)?.verify(digest, signature)
 }
 ```
 
@@ -65,21 +64,22 @@ checksum: no salt and no retries, at the costs above. It signs the digest as
 given, so the digest must come from a collision-resistant hash.
 
 Each choice is its own scheme: a key has the type of its scheme, and keys and
-signatures of one are worthless under another. A signature's type is the
-encoding's, `<Checksum<8> as Encoding>::Signature`. Implement [`Hash`] to
-bring another 256-bit hash, or [`Encoding`] to bring another incomparable
-encoding.
+signatures of one are worthless under another. A signature is plain bytes,
+`Encoding::SIGNATURE_LEN` of them. Implement [`Hash`] to bring another 256-bit
+hash.
 
 ### Signing
 
-Enable the `sign` feature for the host signer:
+Enable the `sign` feature for the host signer. Every key is derived from a
+32-byte seed, so the seed alone restores it:
 
 ```rust,no_run
 # #[cfg(feature = "sign")]
 # fn main() -> Result<(), Box<dyn std::error::Error>> {
 use solana_winternitz::SigningKey;
 
-let mut signer = SigningKey::create("once.key")?;
+let seed = [0u8; 32]; // Replace with 32 bytes from a CSPRNG, kept secret.
+let mut signer = SigningKey::create("once.key", &seed, 0)?;
 let digest = [0u8; 32]; // Replace with your message digest.
 let signature = signer.sign(&digest)?;
 signer.verifying_key().verify(&digest, &signature)?;
@@ -93,16 +93,24 @@ Resume with `SigningKey::open("once.key")`. Use one key file on a trusted local
 filesystem, always through the same path. Never restore an older copy or
 replace its `.lock` file. A signing attempt spends the key even on failure;
 a failed transaction does not restore it. Exact retries return the saved
-signature; any other message is refused.
+signature; any other message is refused. To restore a key from its seed
+after the file is lost, pass the leaf after the last one the chain accepted
+as the last argument of `create`: 1 for a one-time key that has signed, which
+is then spent.
+
+The derivation hashes the seed with the scheme's hash under its own domain,
+naming the encoding and the tree height, so one seed's keys under two schemes
+share no chain, and none of it is computable from an Ed25519 key made from
+the same seed.
 
 Signing tries about 2^20 salts so that the verifier walks only 152 chain
 steps: roughly 0.2 s natively and 2 s in TypeScript.
 
 `hazmat` has raw keys with caller-managed usage, and the key file
-`solana-xmss` signs through. Key files hold the default scheme only; other
-schemes sign through `generic::SecretKey`, and the caller records leaf usage. `primitives` has the hash building blocks
-`solana-xmss` builds its tree from; every tweak is defined there, so leaf,
-node, chain and message hashes cannot collide.
+`solana-xmss` signs through: `hazmat::SigningKey<hazmat::SecretKey<Sha256,
+Checksum<8>>>` signs under any other scheme. `primitives` has the hash building
+blocks `solana-xmss` builds its tree from; every tweak is defined there, so
+leaf, node, chain and message hashes cannot collide.
 
 ## Example program
 
@@ -144,7 +152,7 @@ CU figures use SBPF v3. SBPF tests need `cargo-build-sbf 4.2.0`.
 
 Based on [DKKW25](https://eprint.iacr.org/2025/055) and
 [hash-sig](https://github.com/b-wagn/hash-sig/tree/e66a48565d73c4d83d54e1b28fe249ab8c0d8542),
-using Keccak-256 and sampled chain starts. Unaudited.
+using Keccak-256 and chain starts derived from a seed. Unaudited.
 
 Version 0.3 moves XMSS to [`solana-xmss`](https://github.com/blueshift-gg/solana-xmss); keys, signatures and key
 files are unchanged from 0.2. Versions 0.2 and later are a new scheme and are

@@ -4,10 +4,11 @@
 use std::fs::{self, File, TryLockError};
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
+use std::vec::Vec;
 
 use crate::{
-    Encoding, Keccak256, MESSAGE_LEN, PARAMETER_LEN, SALT_LEN, TARGET_SUM, TargetSum,
-    hazmat::RawKey,
+    Encoding, MESSAGE_LEN,
+    hazmat::{RawKey, SEED_LEN, sample_salt},
 };
 
 /// Key-file or signing failure. No signature is returned on error.
@@ -19,15 +20,8 @@ pub enum SigningError {
     Missing,
     /// Another signer holds the file.
     Locked,
-    /// Wrong length, version, instance or retry state.
+    /// Wrong length, version or retry state.
     Corrupt,
-    /// The record is below the caller-supplied leaf minimum.
-    LeafBelowMinimum {
-        /// The file's next leaf.
-        next_leaf: u32,
-        /// The chain's last accepted leaf plus one.
-        minimum: u32,
-    },
     /// The requested leaf is outside this instance.
     InvalidLeaf,
     /// Every leaf is spent.
@@ -55,14 +49,10 @@ impl core::fmt::Display for SigningError {
             Self::Missing => f.write_str("no key file at this path: usage state is required"),
             Self::Locked => f.write_str("the key file is held by another signer"),
             Self::Corrupt => f.write_str("the key file is not a record of this instance"),
-            Self::LeafBelowMinimum { next_leaf, minimum } => write!(
-                f,
-                "the key file is behind the chain: next leaf {next_leaf}, minimum {minimum}"
-            ),
             Self::InvalidLeaf => f.write_str("leaf index is outside this instance"),
             Self::Exhausted => f.write_str("every leaf is spent"),
             Self::SaltsExhausted => {
-                f.write_str("2^25 salts missed the target sum; the leaf is spent")
+                f.write_str("every salt missed the encoding; the leaf is spent")
             }
             Self::Random(error) => write!(f, "randomness unavailable: {error}"),
             Self::Unusable => {
@@ -72,6 +62,7 @@ impl core::fmt::Display for SigningError {
         }
     }
 }
+
 impl std::error::Error for SigningError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
@@ -81,47 +72,46 @@ impl std::error::Error for SigningError {
     }
 }
 
-// v3: version || height || P || next leaf BE || message flag || message ||
-// accepted salt || chain starts. The fixed header is 82 bytes.
-const VERSION: u8 = 3;
-const PARAMETER: usize = 2;
-const NEXT_LEAF: usize = PARAMETER + PARAMETER_LEN;
+// v4: version ‖ seed ‖ next leaf BE ‖ message flag ‖ message ‖ accepted salt.
+const VERSION: u8 = 4;
+const SEED: usize = 1;
+const NEXT_LEAF: usize = SEED + SEED_LEN;
 const HAS_MESSAGE: usize = NEXT_LEAF + 4;
 const MESSAGE: usize = HAS_MESSAGE + 1;
 const SALT: usize = MESSAGE + MESSAGE_LEN;
-const SECRETS: usize = SALT + SALT_LEN;
 
-/// Makes Definition 8's signing state durable in an exclusively locked key file.
-/// Retries of the recorded message return the same signature.
-///
-/// Only the default scheme: the file records no hash or encoding, and one key
-/// opened under two schemes would sign its chains twice at one leaf.
-///
-/// ```compile_fail,E0271
-/// use solana_winternitz::{Keccak256, TargetSum, generic::SecretKey, hazmat::SigningKey};
-/// let _ = SigningKey::<SecretKey<Keccak256, TargetSum<300>>>::open("once.key");
-/// ```
-pub struct SigningKey<K: RawKey<Hash = Keccak256, Encoding = TargetSum<TARGET_SUM>>> {
+/// Makes Definition 8's signing state durable in an exclusively locked key
+/// file: the seed and the next unused leaf. Retries of the recorded message
+/// return the same signature.
+pub struct SigningKey<K> {
     key: K,
     path: PathBuf,
     _lock: File,
     next_leaf: u32,
     last_message: Option<[u8; MESSAGE_LEN]>,
-    last_salt: [u8; SALT_LEN],
+    last_salt: Vec<u8>,
     failed: bool,
 }
 
-impl<K: RawKey<Hash = Keccak256, Encoding = TargetSum<TARGET_SUM>>> SigningKey<K> {
-    /// The file records `HEIGHT` as its instance tag, so it must fix `LEAVES`.
-    const INSTANCE: () = assert!(
-        K::HEIGHT < 32 && K::LEAVES == 1 << K::HEIGHT,
-        "LEAVES must be 2^HEIGHT"
-    );
+impl<K: RawKey> SigningKey<K> {
+    const LEAVES: u32 = {
+        assert!(K::HEIGHT < 32, "leaf indices are u32");
+        1 << K::HEIGHT
+    };
+    const LEN: usize = SALT + K::Encoding::SALT_LEN;
 
-    /// Sample every chain start and `P` from the OS random source, as in
-    /// Construction 3 Gen. Refuses an existing file.
-    pub fn create(path: impl AsRef<Path>) -> Result<Self, SigningError> {
-        let () = Self::INSTANCE;
+    /// Write a new key file for the key derived from `seed`, starting at
+    /// `next_leaf`: 0 for a fresh seed. A seed restored after its file was
+    /// lost must start after the last leaf the chain accepted, or past every
+    /// leaf it may have signed. Refuses an existing file.
+    pub fn create(
+        path: impl AsRef<Path>,
+        seed: &[u8; SEED_LEN],
+        next_leaf: u32,
+    ) -> Result<Self, SigningError> {
+        if next_leaf > Self::LEAVES {
+            return Err(SigningError::InvalidLeaf);
+        }
         let path = path.as_ref().to_path_buf();
         let lock = lock(&path)?;
         let mut file = options()
@@ -132,177 +122,137 @@ impl<K: RawKey<Hash = Keccak256, Encoding = TargetSum<TARGET_SUM>>> SigningKey<K
                 io::ErrorKind::AlreadyExists => SigningError::Exists,
                 _ => SigningError::Io(error),
             })?;
-        let mut secrets = std::vec![0; K::LEAVES as usize * K::Encoding::ELEMENTS_LEN];
-        let mut parameter = [0; PARAMETER_LEN];
-        let sampled = getrandom::fill(&mut secrets).and_then(|()| getrandom::fill(&mut parameter));
-        let key = sampled
-            .map_err(SigningError::Random)
-            .and_then(|()| K::from_secrets(&secrets, parameter).map_err(|_| SigningError::Corrupt));
-        crate::wipe(&mut secrets);
         let signer = Self {
-            key: key?,
+            key: K::from_seed(seed),
             path,
             _lock: lock,
-            next_leaf: 0,
+            next_leaf,
             last_message: None,
-            last_salt: [0; SALT_LEN],
+            last_salt: std::vec![0; K::Encoding::SALT_LEN],
             failed: false,
         };
-        signer.write_record(&mut file)?;
+        file.write_all(&signer.record())?;
         file.sync_all()?;
         sync_dir(&signer.path)?;
         Ok(signer)
     }
 
-    /// Open a v3 key file and hold its permanent sidecar lock.
+    /// Open a v4 key file and hold its permanent sidecar lock.
     pub fn open(path: impl AsRef<Path>) -> Result<Self, SigningError> {
-        let () = Self::INSTANCE;
         let path = path.as_ref().to_path_buf();
         let lock = lock(&path)?;
         let mut file = File::open(&path).map_err(|error| match error.kind() {
             io::ErrorKind::NotFound => SigningError::Missing,
             _ => SigningError::Io(error),
         })?;
-        let len = SECRETS + K::LEAVES as usize * K::Encoding::ELEMENTS_LEN;
-        if file.metadata()?.len() != len as u64 {
+        let mut record = Vec::new();
+        file.read_to_end(&mut record)?;
+        if record.len() != Self::LEN || record[0] != VERSION {
+            crate::hazmat::wipe(&mut record);
             return Err(SigningError::Corrupt);
         }
-        let mut header = [0; SECRETS];
-        file.read_exact(&mut header)?;
-        if header[0] != VERSION || header[1] != K::HEIGHT {
+        let key = K::from_seed(record[SEED..NEXT_LEAF].try_into().unwrap());
+        crate::hazmat::wipe(&mut record[SEED..NEXT_LEAF]);
+        let next_leaf = u32::from_be_bytes(record[NEXT_LEAF..HAS_MESSAGE].try_into().unwrap());
+        if next_leaf > Self::LEAVES {
             return Err(SigningError::Corrupt);
         }
-        let parameter: [u8; PARAMETER_LEN] = header[PARAMETER..NEXT_LEAF].try_into().unwrap();
-        let next_leaf = u32::from_be_bytes(header[NEXT_LEAF..HAS_MESSAGE].try_into().unwrap());
-        if next_leaf > K::LEAVES {
-            return Err(SigningError::Corrupt);
-        }
-        let last_salt: [u8; SALT_LEN] = header[SALT..].try_into().unwrap();
-        let last_message = match header[HAS_MESSAGE] {
-            // No retry record: the rest of the header is zero.
-            0 if header[MESSAGE..].iter().all(|&b| b == 0) => None,
+        let message: [u8; MESSAGE_LEN] = record[MESSAGE..SALT].try_into().unwrap();
+        let salt = &record[SALT..];
+        let last_message = match (record[HAS_MESSAGE], next_leaf.checked_sub(1)) {
+            // No retry record: the rest of the record is zero.
+            (0, _) if record[MESSAGE..].iter().all(|&b| b == 0) => None,
             // A retry record names an accepted salt at the last spent leaf.
-            1 => {
-                let message: [u8; MESSAGE_LEN] = header[MESSAGE..SALT].try_into().unwrap();
-                let Some(leaf) = next_leaf.checked_sub(1) else {
-                    return Err(SigningError::Corrupt);
-                };
-                K::Encoding::encode::<K::Hash>(&parameter, leaf, &last_salt, &message)
-                    .ok_or(SigningError::Corrupt)?;
+            (1, Some(leaf))
+                if K::Encoding::encode::<K::Hash>(key.parameter(), leaf, salt, &message)
+                    .is_some() =>
+            {
                 Some(message)
             }
             _ => return Err(SigningError::Corrupt),
         };
-        let mut secrets = std::vec![0; K::LEAVES as usize * K::Encoding::ELEMENTS_LEN];
-        let key = file
-            .read_exact(&mut secrets)
-            .map_err(SigningError::Io)
-            .and_then(|()| K::from_secrets(&secrets, parameter).map_err(|_| SigningError::Corrupt));
-        crate::wipe(&mut secrets);
         Ok(Self {
-            key: key?,
+            key,
             path,
             _lock: lock,
             next_leaf,
             last_message,
-            last_salt,
+            last_salt: salt.to_vec(),
             failed: false,
         })
     }
 
-    /// Require the next unused leaf to be at least `minimum`, without advancing it.
-    /// Returns `LeafBelowMinimum` and drops the lock if the stored state is behind.
-    /// A chain's last accepted leaf plus one can detect some restored old copies;
-    /// it cannot account for signatures exposed by transactions that never landed.
-    pub fn require_next_leaf_at_least(self, minimum: u32) -> Result<Self, SigningError> {
-        if self.next_leaf < minimum {
-            return Err(SigningError::LeafBelowMinimum {
-                next_leaf: self.next_leaf,
-                minimum,
-            });
-        }
-        Ok(self)
-    }
     /// The public key.
     pub fn verifying_key(&self) -> K::VerifyingKey {
         self.key.verifying_key()
     }
+
     /// The leaf allocated by the next attempt; retries do not advance it.
     pub fn next_leaf(&self) -> u32 {
         self.next_leaf
     }
+
     /// Leaves not yet spent.
     pub fn remaining(&self) -> u32 {
-        K::LEAVES - self.next_leaf
+        Self::LEAVES - self.next_leaf
     }
 
     /// Sample salts and persist the attempt before signing. Retrying the
     /// recorded message uses its salt. A new attempt replaces the record;
     /// salt exhaustion or randomness failure spends the leaf and clears it.
-    pub fn sign(&mut self, message: &[u8; MESSAGE_LEN]) -> Result<K::Signature, SigningError> {
-        self.sign_with_rng(message, |salt| {
+    pub fn sign(&mut self, message: &[u8; MESSAGE_LEN]) -> Result<Vec<u8>, SigningError> {
+        self.sign_with(message, |salt| {
             getrandom::fill(salt).map_err(SigningError::Random)
         })
     }
 
-    /// Sign using an explicit cryptographically secure random-byte source.
-    /// The callback must fill every requested byte with fresh CSPRNG output or return an error.
-    /// Failed entropy or salt sampling still spends and persists the leaf. Exact retries do not
-    /// call the source. The callback is used only for signature salts; creation uses OS randomness.
-    pub fn sign_with_rng(
+    fn sign_with(
         &mut self,
         message: &[u8; MESSAGE_LEN],
-        mut fill: impl FnMut(&mut [u8]) -> Result<(), SigningError>,
-    ) -> Result<K::Signature, SigningError> {
+        fill: impl FnMut(&mut [u8]) -> Result<(), SigningError>,
+    ) -> Result<Vec<u8>, SigningError> {
         if self.failed {
             return Err(SigningError::Unusable);
         }
         if self.last_message.as_ref() == Some(message) {
             return self
                 .key
-                .sign_at_with_salt(self.next_leaf - 1, message, &self.last_salt)
+                .sign_with_salt(self.next_leaf - 1, message, &self.last_salt)
                 .ok_or(SigningError::Corrupt);
         }
-        if self.next_leaf >= K::LEAVES {
+        if self.next_leaf >= Self::LEAVES {
             return Err(SigningError::Exhausted);
         }
         let leaf = self.next_leaf;
-        let sampled = crate::hazmat::sample_salt::<K::Hash, K::Encoding>(
-            self.key.parameter(),
-            leaf,
-            message,
-            &mut fill,
-        );
+        let sampled =
+            sample_salt::<K::Hash, K::Encoding>(self.key.parameter(), leaf, message, fill);
         // Definition 8 permits one attempt per leaf, including failure.
         // Persist the attempt before returning either a signature or error.
         self.next_leaf = leaf + 1;
         self.last_message = sampled.is_ok().then_some(*message);
         self.last_salt = sampled
-            .as_deref()
-            .map_or([0; SALT_LEN], |salt| salt.try_into().unwrap());
+            .as_ref()
+            .map_or_else(|_| std::vec![0; K::Encoding::SALT_LEN], Clone::clone);
         if let Err(error) = self.write() {
             self.failed = true;
             return Err(error);
         }
         self.key
-            .sign_at_with_salt(leaf, message, &sampled?)
+            .sign_with_salt(leaf, message, &sampled?)
             .ok_or(SigningError::Corrupt)
     }
 
-    fn write_record(&self, file: &mut File) -> Result<(), SigningError> {
-        let mut header = [0; SECRETS];
-        header[0] = VERSION;
-        header[1] = K::HEIGHT;
-        header[PARAMETER..NEXT_LEAF].copy_from_slice(self.key.parameter());
-        header[NEXT_LEAF..HAS_MESSAGE].copy_from_slice(&self.next_leaf.to_be_bytes());
+    fn record(&self) -> Vec<u8> {
+        let mut record = std::vec![0; Self::LEN];
+        record[0] = VERSION;
+        record[SEED..NEXT_LEAF].copy_from_slice(self.key.seed());
+        record[NEXT_LEAF..HAS_MESSAGE].copy_from_slice(&self.next_leaf.to_be_bytes());
         if let Some(message) = &self.last_message {
-            header[HAS_MESSAGE] = 1;
-            header[MESSAGE..SALT].copy_from_slice(message);
-            header[SALT..].copy_from_slice(&self.last_salt);
+            record[HAS_MESSAGE] = 1;
+            record[MESSAGE..SALT].copy_from_slice(message);
+            record[SALT..].copy_from_slice(&self.last_salt);
         }
-        file.write_all(&header)?;
-        file.write_all(self.key.secrets())?;
-        Ok(())
+        record
     }
 
     fn write(&self) -> Result<(), SigningError> {
@@ -312,8 +262,10 @@ impl<K: RawKey<Hash = Keccak256, Encoding = TargetSum<TARGET_SUM>>> SigningKey<K
             .create(true)
             .truncate(true)
             .open(&tmp)?;
-        self.write_record(&mut file)?;
-        file.sync_all()?;
+        let mut record = self.record();
+        let written = file.write_all(&record).and_then(|()| file.sync_all());
+        crate::hazmat::wipe(&mut record);
+        written?;
         drop(file);
         fs::rename(&tmp, &self.path)?;
         sync_dir(&self.path)
@@ -366,7 +318,7 @@ fn sync_dir(path: &Path) -> Result<(), SigningError> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::tests::TreeSigningKey;
+    use crate::{SALT_LEN, tests::TreeSigningKey};
 
     #[test]
     fn failed_grinding_and_persistence_never_release_a_signature() {
@@ -374,7 +326,7 @@ mod tests {
             std::env::temp_dir().join(std::format!("winternitz-failure-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("once.key");
-        let mut signer = TreeSigningKey::create(&path).unwrap();
+        let mut signer = TreeSigningKey::create(&path, &[1; SEED_LEN], 0).unwrap();
         let message = [0; MESSAGE_LEN];
         let mut bad = [0; SALT_LEN];
         for counter in 0u32.. {
@@ -386,7 +338,7 @@ mod tests {
         }
         let mut trials = 0;
         assert!(matches!(
-            signer.sign_with_rng(&message, |salt| {
+            signer.sign_with(&message, |salt| {
                 trials += 1;
                 salt.copy_from_slice(&bad);
                 Ok(())
@@ -395,7 +347,7 @@ mod tests {
         ));
         assert_eq!(trials, crate::hazmat::MAX_TRIALS);
         assert!(matches!(
-            signer.sign_with_rng(&message, |_| Err(SigningError::Io(io::Error::other(
+            signer.sign_with(&message, |_| Err(SigningError::Io(io::Error::other(
                 "entropy unavailable"
             )))),
             Err(SigningError::Io(_))
@@ -417,7 +369,7 @@ mod tests {
         let sig = signer.sign(&message).unwrap();
         assert_eq!(
             signer
-                .sign_with_rng(&message, |_| panic!("retry drew randomness"))
+                .sign_with(&message, |_| panic!("retry drew randomness"))
                 .unwrap(),
             sig
         );
@@ -425,7 +377,7 @@ mod tests {
         let mut signer = TreeSigningKey::open(&path).unwrap();
         assert_eq!(
             signer
-                .sign_with_rng(&message, |_| panic!("reopened retry drew randomness"))
+                .sign_with(&message, |_| panic!("reopened retry drew randomness"))
                 .unwrap(),
             sig
         );
@@ -448,12 +400,16 @@ mod tests {
         let mut no_message = record.to_vec();
         no_message[HAS_MESSAGE] = 0;
         variants.push(no_message);
+        let key = crate::hazmat::SecretKey::<
+            crate::Keccak256,
+            crate::TargetSum<{ crate::TARGET_SUM }>,
+        >::from_seed(record[SEED..NEXT_LEAF].try_into().unwrap());
         let mut invalid_salt = record.to_vec();
         for counter in 0u32.. {
             invalid_salt[SALT..SALT + 4].copy_from_slice(&counter.to_le_bytes());
             if crate::tests::encode(
-                &invalid_salt[SALT..SECRETS],
-                &invalid_salt[PARAMETER..NEXT_LEAF],
+                &invalid_salt[SALT..],
+                key.parameter(),
                 0,
                 record[MESSAGE..SALT].try_into().unwrap(),
             )

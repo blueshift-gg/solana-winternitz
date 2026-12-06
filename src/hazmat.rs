@@ -1,21 +1,20 @@
-//! Raw signing operations with caller-managed leaf usage, and the pieces
-//! `solana-xmss` builds its tree signer from.
+//! Raw keys with caller-managed leaf usage, and the pieces `solana-xmss`
+//! builds its tree signer from.
 //!
-//! Prefer [`crate::SigningKey`]. These raw keys permit signing the same leaf
-//! repeatedly. The caller must enforce one attempt per leaf and persist its
-//! allocation before releasing a signature; importing secrets does not
-//! restore that usage state.
+//! Prefer [`SigningKey`]. A raw key signs any leaf as often as asked: the
+//! caller must enforce one attempt per leaf and persist it before releasing a
+//! signature.
 //!
-//! [`RawKey::generate`] is Construction 3 Gen; [`RawKey::sign_at`] samples a
-//! salt and signs. [`RawKey::sign_at_with_salt`] only reproduces a signature
-//! from an already accepted salt, as stored in a retry record.
+//! Every key is derived from a 32-byte seed, so the seed alone restores it.
+//! The derivation runs on the scheme's hash and names its encoding and tree
+//! height, so one seed's keys under two schemes share no chain.
 
+use core::marker::PhantomData;
 use std::vec::Vec;
 
 pub use crate::signer::SigningKey;
 use crate::{
-    Encoding, Error, Hash, Keccak256, MESSAGE_LEN, PARAMETER_LEN, SigningError, TARGET_SUM,
-    TargetSum,
+    Encoding, Hash, MESSAGE_LEN, PARAMETER_LEN, PUBLIC_KEY_LEN, SigningError,
     generic::VerifyingKey,
     primitives::{Chain, ELEMENT_LEN, Node, leaf_hash},
 };
@@ -23,226 +22,58 @@ use crate::{
 /// `K` of Construction 3. Lemma 3 bounds failure by encoding error raised to `K`.
 pub const MAX_TRIALS: u32 = 1 << 25;
 
-/// Raw Construction 3 operations behind a key file. These do not enforce one
-/// use per leaf; sign through [`SigningKey`]. Never reuse chain starts across keys.
-///
-/// Implemented by this crate's one-time key and `solana-xmss`'s tree. The key
-/// file stores `HEIGHT` as its instance tag, so `LEAVES` must be `2^HEIGHT`.
+/// The length of the seed every key is derived from.
+pub const SEED_LEN: usize = 32;
+
+/// Prefixes every derivation input after the seed.
+const DERIVE: &[u8] = b"solana-winternitz/derive";
+
+/// Raw Construction 3 operations behind a key file, implemented by this
+/// crate's one-time key and `solana-xmss`'s tree. They do not enforce one use
+/// per leaf; sign through [`SigningKey`].
 pub trait RawKey: Sized {
     /// The hash the instance is built on.
     type Hash: Hash;
     /// The encoding of its one-time signatures.
     type Encoding: Encoding;
-    /// The instance's signature type.
-    type Signature;
     /// The instance's public key type.
-    type VerifyingKey: Copy + Eq + core::fmt::Debug + AsRef<[u8]>;
-    /// Leaves per key.
-    const LEAVES: u32;
-    /// Tree height; also the key-file instance tag.
+    type VerifyingKey;
+    /// `2^HEIGHT` leaves; below 32.
     const HEIGHT: u8;
-    /// Copy independently sampled chain starts in leaf-major, chain-major
-    /// order (32 bytes per chain), and the independently sampled `P`.
-    /// Returns `Error::InvalidLength` for the wrong secret length. Records no usage state.
-    fn from_secrets(secrets: &[u8], parameter: [u8; PARAMETER_LEN]) -> Result<Self, Error>;
-    /// Raw secret bytes for persistence. These alone cannot restore usage state.
-    fn secrets(&self) -> &[u8];
+    /// Construction 3 Gen from a seed. Records no usage state.
+    fn from_seed(seed: &[u8; SEED_LEN]) -> Self;
+    /// The seed the key was derived from.
+    fn seed(&self) -> &[u8; SEED_LEN];
     /// The public parameter `P`.
     fn parameter(&self) -> &[u8; PARAMETER_LEN];
     /// The public key.
     fn verifying_key(&self) -> Self::VerifyingKey;
-    /// Sign with an accepted salt. `None` for an invalid leaf or encoding.
-    /// Never use a spent leaf with a different message or salt.
-    fn sign_at_with_salt(
+    /// The signature at `leaf` with an accepted salt; `None` for an invalid
+    /// leaf or salt. Never sign a spent leaf with another message or salt.
+    fn sign_with_salt(
         &self,
         leaf: u32,
         message: &[u8; MESSAGE_LEN],
         salt: &[u8],
-    ) -> Option<Self::Signature>;
+    ) -> Option<Vec<u8>>;
 
-    /// Construction 3 Gen without a file: chain starts one leaf at a time,
-    /// then `P`, each request at most 2,144 bytes so it also fits browser
-    /// CSPRNG limits. `fill` must fill every byte with CSPRNG output or fail.
-    /// The caller owns leaf allocation and persistence. Wipes the temporary
-    /// secrets on every exit.
-    fn generate(
-        mut fill: impl FnMut(&mut [u8]) -> Result<(), SigningError>,
-    ) -> Result<Self, SigningError> {
-        let mut secrets = std::vec![0; Self::LEAVES as usize * Self::Encoding::ELEMENTS_LEN];
-        let result = (|| {
-            for leaf in secrets.chunks_mut(Self::Encoding::ELEMENTS_LEN) {
-                fill(leaf)?;
-            }
-            let mut parameter = [0; PARAMETER_LEN];
-            fill(&mut parameter)?;
-            Ok(Self::from_secrets(&secrets, parameter).expect("secrets of the key's length"))
-        })();
-        crate::wipe(&mut secrets);
-        result
-    }
-
-    /// Sample a salt and sign at the caller-reserved `leaf`. Records no usage
-    /// state: reserve and persist the leaf before calling; a sampling failure
-    /// still spends it. `fill` must fill every byte with fresh CSPRNG output
-    /// or fail.
-    fn sign_at(
+    /// Draw salts from `fill`, which must fill every byte with fresh CSPRNG
+    /// output or fail, and sign at the caller-reserved `leaf`. Reserve and
+    /// persist the leaf first: a failure still spends it.
+    fn sign(
         &self,
         leaf: u32,
         message: &[u8; MESSAGE_LEN],
         fill: impl FnMut(&mut [u8]) -> Result<(), SigningError>,
-    ) -> Result<Self::Signature, SigningError> {
-        if leaf >= Self::LEAVES {
+    ) -> Result<Vec<u8>, SigningError> {
+        if u64::from(leaf) >> Self::HEIGHT != 0 {
             return Err(SigningError::InvalidLeaf);
         }
         let salt =
             sample_salt::<Self::Hash, Self::Encoding>(self.parameter(), leaf, message, fill)?;
         Ok(self
-            .sign_at_with_salt(leaf, message, &salt)
+            .sign_with_salt(leaf, message, &salt)
             .expect("an accepted salt at a valid leaf signs"))
-    }
-}
-
-/// Chain starts for one or more leaves and the public parameter `P`, wiped
-/// on drop. Signs one leaf's chains; the caller owns leaf allocation.
-pub struct Secrets<E> {
-    secrets: Vec<u8>,
-    parameter: [u8; PARAMETER_LEN],
-    encoding: core::marker::PhantomData<E>,
-}
-
-impl<E> Drop for Secrets<E> {
-    fn drop(&mut self) {
-        crate::wipe(&mut self.secrets);
-    }
-}
-
-impl<E: Encoding> Secrets<E> {
-    /// Copy `leaves` leaves of chain starts and `P`.
-    /// Returns `Error::InvalidLength` unless `secrets` holds exactly that many.
-    pub fn from_bytes(
-        leaves: u32,
-        secrets: &[u8],
-        parameter: [u8; PARAMETER_LEN],
-    ) -> Result<Self, Error> {
-        if leaves == 0 || secrets.len() != leaves as usize * E::ELEMENTS_LEN {
-            return Err(Error::InvalidLength);
-        }
-        Ok(Self {
-            secrets: secrets.to_vec(),
-            parameter,
-            encoding: core::marker::PhantomData,
-        })
-    }
-
-    /// The chain starts, for persistence.
-    pub fn as_bytes(&self) -> &[u8] {
-        &self.secrets
-    }
-
-    /// The public parameter `P`.
-    pub fn parameter(&self) -> &[u8; PARAMETER_LEN] {
-        &self.parameter
-    }
-
-    /// The number of leaves.
-    pub fn leaves(&self) -> u32 {
-        (self.secrets.len() / E::ELEMENTS_LEN) as u32
-    }
-
-    /// The chains of `leaf`, each walked from its start to `to(i)`.
-    fn walk<H: Hash>(&self, leaf: u32, to: impl Fn(usize) -> u8) -> Vec<u8> {
-        const { assert!(E::CHAINS <= 256, "chain indices are one byte") };
-        let mut chain = Chain::<H>::new(&self.parameter, leaf);
-        let mut elements =
-            self.secrets[leaf as usize * E::ELEMENTS_LEN..][..E::ELEMENTS_LEN].to_vec();
-        for (i, element) in elements
-            .as_chunks_mut::<ELEMENT_LEN>()
-            .0
-            .iter_mut()
-            .enumerate()
-        {
-            *element = chain.walk(i as u8, 0, to(i), element);
-        }
-        elements
-    }
-
-    /// The public leaf of `leaf`, from its chain ends.
-    ///
-    /// # Panics
-    ///
-    /// If `leaf` is out of range.
-    pub fn leaf<H: Hash>(&self, leaf: u32) -> Node {
-        assert!(leaf < self.leaves(), "leaf out of range");
-        let mut ends = self.walk::<H>(leaf, |_| E::TOP);
-        let node = leaf_hash::<H>(&self.parameter, leaf, &ends);
-        crate::wipe(&mut ends);
-        node
-    }
-
-    /// The one-time signature `salt ‖ elements` at `leaf` with an accepted
-    /// salt. `None` for an out-of-range leaf or a salt the encoding refuses.
-    /// Never use a spent leaf with a different message or salt.
-    pub fn sign<H: Hash>(
-        &self,
-        leaf: u32,
-        message: &[u8; MESSAGE_LEN],
-        salt: &[u8],
-    ) -> Option<Vec<u8>> {
-        if leaf >= self.leaves() || salt.len() != E::SALT_LEN {
-            return None;
-        }
-        let x = E::encode::<H>(&self.parameter, leaf, salt, message)?;
-        let mut signature = salt.to_vec();
-        signature.extend(self.walk::<H>(leaf, |i| x.as_ref()[i]));
-        Some(signature)
-    }
-}
-
-/// The raw key of the default scheme: Keccak-256 with target sum 388.
-pub type SecretKey = key::SecretKey<Keccak256, TargetSum<TARGET_SUM>>;
-
-pub(crate) mod key {
-    use super::*;
-
-    /// Construction 3 key generation and signing with caller-managed leaf
-    /// allocation, through [`RawKey`]. Use [`crate::SigningKey`] for durable
-    /// usage state.
-    pub struct SecretKey<H, E>(Secrets<E>, core::marker::PhantomData<H>);
-
-    impl<H: Hash, E: Encoding> RawKey for SecretKey<H, E> {
-        type Hash = H;
-        type Encoding = E;
-        type Signature = E::Signature;
-        type VerifyingKey = VerifyingKey<H, E>;
-        const LEAVES: u32 = 1;
-        const HEIGHT: u8 = 0;
-
-        fn from_secrets(secrets: &[u8], parameter: [u8; PARAMETER_LEN]) -> Result<Self, Error> {
-            Secrets::from_bytes(Self::LEAVES, secrets, parameter)
-                .map(|secrets| Self(secrets, core::marker::PhantomData))
-        }
-
-        fn secrets(&self) -> &[u8] {
-            self.0.as_bytes()
-        }
-
-        fn parameter(&self) -> &[u8; PARAMETER_LEN] {
-            self.0.parameter()
-        }
-
-        /// `leaf ‖ P`.
-        fn verifying_key(&self) -> VerifyingKey<H, E> {
-            VerifyingKey::new(&self.0.leaf::<H>(0), self.0.parameter())
-        }
-
-        fn sign_at_with_salt(
-            &self,
-            leaf: u32,
-            message: &[u8; MESSAGE_LEN],
-            salt: &[u8],
-        ) -> Option<E::Signature> {
-            E::Signature::try_from(&self.0.sign::<H>(leaf, message, salt)?).ok()
-        }
     }
 }
 
@@ -262,4 +93,139 @@ pub fn sample_salt<H: Hash, E: Encoding>(
         }
     }
     Err(SigningError::SaltsExhausted)
+}
+
+/// The one-time keys of a `2^height`-leaf instance, derived from a seed:
+/// `P` from `H(seed ‖ tag ‖ E::DOMAIN ‖ height)` and chain `i` of leaf `l`
+/// from `H(seed ‖ tag ‖ E::DOMAIN ‖ height ‖ l ‖ i)`. Wipes the seed on drop.
+pub struct Leaves<H, E> {
+    seed: [u8; SEED_LEN],
+    height: u8,
+    parameter: [u8; PARAMETER_LEN],
+    scheme: PhantomData<(H, E)>,
+}
+
+impl<H, E> Drop for Leaves<H, E> {
+    fn drop(&mut self) {
+        wipe(&mut self.seed);
+    }
+}
+
+impl<H: Hash, E: Encoding> Leaves<H, E> {
+    /// Derive the instance's `P`; chain starts are derived as they are used.
+    ///
+    /// # Panics
+    ///
+    /// Unless `height` is below 32.
+    pub fn new(seed: &[u8; SEED_LEN], height: u8) -> Self {
+        assert!(height < 32, "leaf indices are u32");
+        let mut leaves = Self {
+            seed: *seed,
+            height,
+            parameter: [0; PARAMETER_LEN],
+            scheme: PhantomData,
+        };
+        leaves.parameter = leaves.derive(&[])[..PARAMETER_LEN].try_into().unwrap();
+        leaves
+    }
+
+    /// The seed.
+    pub fn seed(&self) -> &[u8; SEED_LEN] {
+        &self.seed
+    }
+
+    /// The public parameter `P`.
+    pub fn parameter(&self) -> &[u8; PARAMETER_LEN] {
+        &self.parameter
+    }
+
+    fn derive(&self, input: &[u8]) -> [u8; 32] {
+        H::hashv(&[&self.seed, DERIVE, &E::DOMAIN, &[self.height], input])
+    }
+
+    /// The chains of `leaf`, each walked from its start to `to(i)`, end to end.
+    pub(crate) fn walk(&self, leaf: u32, to: impl Fn(usize) -> u8) -> Vec<u8> {
+        const { assert!(E::CHAINS <= 256, "chain indices are one byte") };
+        let mut chain = Chain::<H>::new(&self.parameter, leaf);
+        let mut input = [0; 5];
+        input[..4].copy_from_slice(&leaf.to_be_bytes());
+        let mut elements = Vec::with_capacity(E::ELEMENTS_LEN);
+        for i in 0..E::CHAINS {
+            input[4] = i as u8;
+            let mut start = self.derive(&input);
+            elements.extend(chain.walk(i as u8, 0, to(i), &start));
+            wipe(&mut start);
+        }
+        elements
+    }
+
+    /// The public leaf of `leaf`: the hash of its chain ends.
+    ///
+    /// # Panics
+    ///
+    /// If `leaf` is out of range.
+    pub fn leaf(&self, leaf: u32) -> Node {
+        assert!(leaf >> self.height == 0, "leaf out of range");
+        leaf_hash::<H>(&self.parameter, leaf, &self.walk(leaf, |_| E::TOP))
+    }
+
+    /// The one-time signature `salt ‖ elements` at `leaf` with an accepted
+    /// salt; `None` for an out-of-range leaf or a salt the encoding refuses.
+    pub fn sign(&self, leaf: u32, message: &[u8; MESSAGE_LEN], salt: &[u8]) -> Option<Vec<u8>> {
+        if leaf >> self.height != 0 || salt.len() != E::SALT_LEN {
+            return None;
+        }
+        let x = E::encode::<H>(&self.parameter, leaf, salt, message)?;
+        let mut signature = salt.to_vec();
+        signature.extend(self.walk(leaf, |i| x.as_ref()[i]));
+        Some(signature)
+    }
+}
+
+/// A one-time key: the single leaf of a height-0 instance.
+pub struct SecretKey<H, E>(Leaves<H, E>);
+
+impl<H: Hash, E: Encoding> RawKey for SecretKey<H, E> {
+    type Hash = H;
+    type Encoding = E;
+    type VerifyingKey = VerifyingKey<H, E>;
+    const HEIGHT: u8 = 0;
+
+    fn from_seed(seed: &[u8; SEED_LEN]) -> Self {
+        Self(Leaves::new(seed, 0))
+    }
+
+    fn seed(&self) -> &[u8; SEED_LEN] {
+        self.0.seed()
+    }
+
+    fn parameter(&self) -> &[u8; PARAMETER_LEN] {
+        self.0.parameter()
+    }
+
+    /// `leaf ‖ P`.
+    fn verifying_key(&self) -> VerifyingKey<H, E> {
+        let mut pk = [0; PUBLIC_KEY_LEN];
+        pk[..ELEMENT_LEN].copy_from_slice(&self.0.leaf(0));
+        pk[ELEMENT_LEN..].copy_from_slice(self.0.parameter());
+        pk.into()
+    }
+
+    fn sign_with_salt(
+        &self,
+        leaf: u32,
+        message: &[u8; MESSAGE_LEN],
+        salt: &[u8],
+    ) -> Option<Vec<u8>> {
+        self.0.sign(leaf, message, salt)
+    }
+}
+
+/// Overwrite this buffer without dead-store elimination; other copies may remain.
+pub(crate) fn wipe(bytes: &mut [u8]) {
+    for byte in bytes {
+        // SAFETY: `byte` is a valid, aligned, exclusively borrowed `u8`.
+        unsafe { core::ptr::write_volatile(byte, 0) };
+    }
+    core::sync::atomic::compiler_fence(core::sync::atomic::Ordering::SeqCst);
 }
