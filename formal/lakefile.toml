@@ -1,0 +1,18 @@
+name = "formal"
+defaultTargets = ["Spec", "Proofs"]
+
+# Aeneas's Lean library at the extractor's commit; it brings Mathlib.
+[[require]]
+name = "aeneas"
+git = "https://github.com/AeneasVerif/aeneas.git"
+rev = "d86aa34c75fd036ac139eb6e65da1cacc5492d0f"
+subDir = "backends/lean"
+
+[[lean_lib]]
+name = "Spec"
+
+[[lean_lib]]
+name = "Claims"
+
+[[lean_lib]]
+name = "Proofs"

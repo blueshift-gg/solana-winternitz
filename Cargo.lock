@@ -2882,12 +2882,14 @@ dependencies = [
 
 [[package]]
 name = "solana-winternitz"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "getrandom 0.3.4",
  "num-bigint 0.4.8",
  "serde_json",
+ "sha2 0.10.9",
  "sha3",
+ "solana-define-syscall 5.2.0",
 ]
 
 [[package]]
